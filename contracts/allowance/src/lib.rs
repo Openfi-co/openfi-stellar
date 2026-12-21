@@ -7,9 +7,12 @@
 //! out of this account is authorized only if the session key signed it and
 //! the transfer fits the mandate. Anything else is rejected on-chain.
 //!
-//! Prototype scope (unfunded): one token and one session key per mandate.
-//! The Credential Registry check is STUBBED as an issuer-maintained
-//! allowlist (`set_verified`); the real Registry is a funded deliverable.
+//! The owner must be verified in the Credential Registry to create a
+//! mandate, and stay verified for the mandate to spend: `__check_auth`
+//! asks the Registry on every transfer, so revoking the owner's credential
+//! stops every mandate on this account at once.
+//!
+//! Prototype scope: one token and one session key per mandate.
 //!
 //! Amounts are i128 in the token's base units (7 decimals for Stellar
 //! assets: 50 USDC = 500_000_000). No floats.
@@ -17,7 +20,7 @@
 
 use soroban_sdk::{
     auth::{Context, ContractContext, CustomAccountInterface},
-    contract, contracterror, contractevent, contractimpl, contracttype,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
     crypto::Hash,
     symbol_short, token, Address, BytesN, Env, TryFromVal, Val, Vec,
 };
@@ -61,14 +64,18 @@ pub struct Mandate {
     pub revoked: bool,
 }
 
+/// The part of the Credential Registry this contract calls.
+#[contractclient(name = "RegistryClient")]
+pub trait Registry {
+    fn is_verified(env: Env, subject: Address) -> bool;
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum DataKey {
     Owner,
-    Issuer,
+    Registry,
     NextId,
-    /// Registry stub: subject -> verified.
-    Verified(Address),
     Mandate(u64),
     /// Session key -> mandate id.
     KeyIndex(BytesN<32>),
@@ -110,13 +117,6 @@ pub struct AllowanceConsumed {
     pub remaining: i128,
 }
 
-#[contractevent]
-pub struct VerifiedSet {
-    #[topic]
-    pub subject: Address,
-    pub verified: bool,
-}
-
 // -------------------------------------------------------------------- TTL
 
 const DAY_LEDGERS: u32 = 17_280;
@@ -141,11 +141,12 @@ fn owner(env: &Env) -> Address {
     env.storage().instance().get(&DataKey::Owner).unwrap()
 }
 
-fn is_verified(env: &Env, subject: &Address) -> bool {
-    env.storage()
-        .instance()
-        .get(&DataKey::Verified(subject.clone()))
-        .unwrap_or(false)
+fn registry(env: &Env) -> Address {
+    env.storage().instance().get(&DataKey::Registry).unwrap()
+}
+
+fn owner_verified(env: &Env, owner: &Address) -> bool {
+    RegistryClient::new(env, &registry(env)).is_verified(owner)
 }
 
 fn load_mandate(env: &Env, id: u64) -> Result<Mandate, Error> {
@@ -186,24 +187,21 @@ pub struct AllowanceAccount;
 
 #[contractimpl]
 impl AllowanceAccount {
-    /// `owner` manages mandates; `issuer` maintains the verified-entity
-    /// allowlist (Registry stub).
-    pub fn __constructor(env: Env, owner: Address, issuer: Address) {
+    /// `owner` manages mandates; `registry` is the Credential Registry
+    /// that must vouch for the owner.
+    pub fn __constructor(env: Env, owner: Address, registry: Address) {
         env.storage().instance().set(&DataKey::Owner, &owner);
-        env.storage().instance().set(&DataKey::Issuer, &issuer);
+        env.storage().instance().set(&DataKey::Registry, &registry);
         env.storage().instance().set(&DataKey::NextId, &0u64);
         bump_instance(&env);
     }
 
-    /// Registry stub. The funded Credential Registry replaces this.
-    pub fn set_verified(env: Env, subject: Address, verified: bool) {
-        let issuer: Address = env.storage().instance().get(&DataKey::Issuer).unwrap();
-        issuer.require_auth();
-        env.storage()
-            .instance()
-            .set(&DataKey::Verified(subject.clone()), &verified);
-        bump_instance(&env);
-        VerifiedSet { subject, verified }.publish(&env);
+    pub fn owner(env: Env) -> Address {
+        owner(&env)
+    }
+
+    pub fn registry(env: Env) -> Address {
+        registry(&env)
     }
 
     pub fn create_mandate(
@@ -217,7 +215,7 @@ impl AllowanceAccount {
     ) -> Result<u64, Error> {
         let owner = owner(&env);
         owner.require_auth();
-        if !is_verified(&env, &owner) {
+        if !owner_verified(&env, &owner) {
             return Err(Error::NotVerified);
         }
         let now = env.ledger().timestamp();
@@ -274,11 +272,12 @@ impl AllowanceAccount {
         Ok(())
     }
 
-    /// Amount still spendable in the current epoch (0 if revoked/expired).
+    /// Amount still spendable in the current epoch (0 if the mandate is
+    /// revoked or expired, or the owner is no longer verified).
     pub fn remaining(env: Env, mandate_id: u64) -> Result<i128, Error> {
         let mut m = load_mandate(&env, mandate_id)?;
         let now = env.ledger().timestamp();
-        if m.revoked || now >= m.expires_at {
+        if m.revoked || now >= m.expires_at || !owner_verified(&env, &owner(&env)) {
             return Ok(0);
         }
         roll_epoch(&mut m, now);
@@ -342,9 +341,14 @@ impl CustomAccountInterface for AllowanceAccount {
         if now >= m.expires_at {
             return Err(Error::MandateExpired);
         }
+        // 3. The owner is still verified. A revoked or expired credential
+        //    stops every mandate on this account.
+        if !owner_verified(&env, &owner(&env)) {
+            return Err(Error::NotVerified);
+        }
         roll_epoch(&mut m, now);
 
-        // 3. Every authorized call must be `token.transfer(self, dest, amt)`
+        // 4. Every authorized call must be `token.transfer(self, dest, amt)`
         //    within the cap. A session key can do nothing else.
         let me = env.current_contract_address();
         for ctx in auth_contexts.iter() {

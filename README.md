@@ -1,4 +1,4 @@
-# OpenFi on Stellar: Allowance State Machine and Settlement Router (prototype)
+# OpenFi on Stellar: Credential Registry, Allowance State Machine and Settlement Router (prototype)
 
 OpenFi lets treasury teams and AI agents pull funds from bank accounts under on-chain spending limits, with cleared funds settling on Stellar. This repository holds the first slice of the Stellar layer: a Soroban **custom-account** contract that enforces an agent's mandate. An agent holds a session key that can only move funds within a per-epoch cap, before an expiry, to allowlisted destinations, and only until the owner revokes it. Every check runs in `__check_auth`, so a transfer that breaks the mandate fails on-chain.
 
@@ -7,7 +7,7 @@ OpenFi lets treasury teams and AI agents pull funds from bank accounts under on-
 | Part | State |
 |---|---|
 | Allowance State Machine (cap per epoch, expiry, revoke, destination allowlist) | **Real**, deployed on testnet |
-| Credential Registry check at mandate creation | **Stubbed**: an issuer-maintained allowlist (`set_verified`). The full Registry is a funded deliverable. |
+| Credential Registry: SEP-10 wallet binding, W3C VC-JWT issuance, hash anchored on-chain, revocation | **Real**, deployed on testnet ([CABYG4CY…QPNP](https://stellar.expert/explorer/testnet/contract/CABYG4CYLPKHPPERYHXOOVOMWM5ONQO2V3MF43A7VHWH25Q3NDCBQPNP)). The allowance account checks it at mandate creation **and on every transfer**, so revoking a credential stops the owner's mandates at once. The 2026-11-09 evidence contract below predates the Registry and still uses the earlier issuer allowlist. |
 | Settlement Router: releases USDC for a cleared bank debit, idempotent per payment ID | **Real**, deployed on testnet ([CD5ITC5U…DKOC](https://stellar.expert/explorer/testnet/contract/CD5ITC5UHNNIEZO254RVAXNCHTWHYQN45I6KGUJYBNMOEYDD7EC2DKOC)). The evidence run below used the earlier router ([CDG3QJXN…KJCI](https://stellar.expert/explorer/testnet/contract/CDG3QJXN5CSDH7MXH5FXQVLG4O5GAYXJWCBHCTK3AMCN45QA3MWLKJCI)), which had no mandate check. |
 | Bank-debit webhook listener (`scripts/settle-server.js`) | **Real**. Driven end to end by a sandbox bank debit from Flick's open banking sandbox (see below). |
 | Router pays only into a live mandate | **Real** in code: `settle` refuses any destination that does not run the allowance account code (Wasm hash checked on-chain) or whose mandate is unknown, revoked, expired or for another token. Live on the testnet router above: a 1 USDC settle into a live mandate ([129f1396…](https://stellar.expert/explorer/testnet/tx/129f139695fa9f80169138921e5581b5f44937f53922ff6471d345f5b729a5a5), `Settled` carries `mandate_id`). |
@@ -42,6 +42,23 @@ The sandbox's bank leg ran on its deterministic mock (`live: false`); the HTTP c
 | Bank charge `chg_mock_9a2117c3-9646-455b-be4a-44490aa2b215` ($30.00 + $0.30 fee) cleared, webhook delivered | sandbox |
 | Router `settle`: 30 USDC to the mandate account, `settled` event keyed by the charge ID | [8cd25770…](https://stellar.expert/explorer/testnet/tx/8cd25770d3de18256789e72fdfadf55049dd49ce8efdbdf2f7603cd9f3d44b27) |
 
+### Credential Registry: a revoked credential blocks the mandate
+
+Run of 2026-12-20 (UTC), `scripts/registry-demo.js`, with fresh testnet keys and native XLM. The owner proves control of their wallet with a SEP-10 challenge, OpenFi issues a VC-JWT (no personal data) and anchors its SHA-256 on-chain; the owner's agent then spends under a mandate until the credential is revoked. Full record, including the VC-JWT: [`evidence/2026-12-20/registry-run.json`](evidence/2026-12-20/registry-run.json).
+
+| Item | Link |
+|---|---|
+| Credential Registry contract | [CABYG4CY…QPNP](https://stellar.expert/explorer/testnet/contract/CABYG4CYLPKHPPERYHXOOVOMWM5ONQO2V3MF43A7VHWH25Q3NDCBQPNP) |
+| Allowance account wired to the Registry | [CDTJGVHR…FDJY](https://stellar.expert/explorer/testnet/contract/CDTJGVHROJ2ZRO2KREJDAWUN66EHT263DMRRQM576MQSQBXQVC72FDJY) |
+| OpenFi issuer registered | [c0bf31d9…](https://stellar.expert/explorer/testnet/tx/c0bf31d9e16f6ae1317fc09a439144a8c739f3e60f3fe0b507ac37887167d800) |
+| Credential hash anchored for the owner (`CredentialRecorded`) | [6a36aacd…](https://stellar.expert/explorer/testnet/tx/6a36aacdd7ec42e6aba7ac044a6ba87320f39bc27e0944916e98193e2ee6d50c) |
+| Mandate created (20 XLM/day) | [46041075…](https://stellar.expert/explorer/testnet/tx/46041075a4cd6295778731f31710b38d36edcf20a03ab8cfac3bb4c79fe9519b) |
+| 5 XLM agent transfer accepted while the credential is valid | [a2acc7c6…](https://stellar.expert/explorer/testnet/tx/a2acc7c67a37bdd969f01efa7867ee06323b9a448edcd3cf0a6b600da4fa5a9b) |
+| Credential revoked by the issuer (`CredentialRevoked`) | [10c5259b…](https://stellar.expert/explorer/testnet/tx/10c5259b3c0dd962baf7d5359a0ef7bfe3b0250db1a7a8b15930f22250ad29d4) |
+| Same mandate, same key, 5 XLM: rejected on-chain (`Error(Contract, #1)`, NotVerified) | [f50f54e6…](https://stellar.expert/explorer/testnet/tx/f50f54e63f5abac895e2c05f4f037d5234fc716541351d0ac548a5d19a2368eb) |
+
+After revocation, simulation also shows the owner cannot create a new mandate (`#1` NotVerified) and the revoked hash cannot be anchored again (Registry `#7` HashRevoked).
+
 **Testnet resets.** Stellar testnet is periodically reset (next scheduled: 16 Dec 2026), which removes these contracts and transactions from the explorer. The Horizon records of every transaction above are archived in [`evidence/`](evidence/) (each includes the signed envelope, result and ledger). After a reset, redeploy and re-run `scripts/demo.js` to regenerate live links.
 
 ## How it works
@@ -54,6 +71,7 @@ agent ──signs auth with session key──► token.transfer(account → paye
                                    host calls account.__check_auth
                                    ├─ session key known and signature valid
                                    ├─ mandate not revoked, not expired
+                                   ├─ owner still verified in the Credential Registry
                                    ├─ call is token.transfer from this account
                                    ├─ destination allowlisted
                                    └─ spent this epoch + amount ≤ cap  → else reject
@@ -63,19 +81,47 @@ Contract: [`contracts/allowance/src/lib.rs`](contracts/allowance/src/lib.rs)
 
 | Function | Auth | Purpose |
 |---|---|---|
-| `__constructor(owner, issuer)` | | Sets the owner and the Registry-stub issuer |
-| `set_verified(subject, verified)` | issuer | Registry stub |
+| `__constructor(owner, registry)` | | Sets the owner and the Credential Registry |
 | `create_mandate(session_key, token, cap_per_epoch, epoch_secs, expires_at, allowed_destinations)` | owner, verified | Returns a mandate id |
 | `revoke_mandate(mandate_id)` | owner | Immediate |
-| `remaining(mandate_id)` | | Spendable now in the current epoch |
+| `remaining(mandate_id)` | | Spendable now in the current epoch (0 if the owner is no longer verified) |
 | `withdraw(token, to, amount)` | owner | Owner's own funds, not mandate-limited |
 | `bump(mandate_id)` | | Keeper hook to extend storage TTL |
+| `owner()`, `registry()` | | Reads |
 
-Events: `MandateCreated`, `MandateRevoked`, `AllowanceConsumed`, `VerifiedSet`.
+Events: `MandateCreated`, `MandateRevoked`, `AllowanceConsumed`.
 
 Error codes: 1 NotVerified, 2 UnknownSessionKey, 3 MandateRevoked, 4 MandateExpired, 5 CapExceeded, 6 DestinationNotAllowed, 7 TokenNotAllowed, 8 FunctionNotAllowed, 9 BadArgs, 10 InvalidAmount, 11 InvalidMandate, 12 SessionKeyInUse, 13 UnknownMandate.
 
 Amounts are integers in the token's base units (7 decimals: 50 USDC = `500000000`).
+
+## Credential Registry
+
+Contract: [`contracts/registry/src/lib.rs`](contracts/registry/src/lib.rs). Off-chain half: [`scripts/credential.js`](scripts/credential.js).
+
+Binding a verified owner to a Stellar wallet:
+
+1. **Bank verification** happens off-chain through Flick's open banking infrastructure.
+2. **Wallet binding.** OpenFi builds a [SEP-10](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md) challenge transaction for the owner's account; the owner's wallet signs it; OpenFi verifies the signature.
+3. **Issuance.** OpenFi signs a W3C Verifiable Credential as a VC-JWT (EdDSA, with the issuer's Stellar key). Subject and issuer are `did:pkh:stellar:testnet:G…` identifiers. The credential holds no personal data: only that the bank account was verified and a hash of the signed SEP-10 challenge.
+4. **Anchoring.** `record_credential` stores the JWT's SHA-256, the issuer, and the expiry. Anyone holding the JWT can check it against the chain.
+
+`is_verified(subject)` is true only while the subject's current credential is unrevoked and unexpired, and its issuer is still registered. Removing an issuer therefore invalidates everything it issued in one call. A revoked hash can never be anchored again.
+
+| Function | Auth | Purpose |
+|---|---|---|
+| `__constructor(admin)` | | |
+| `register_issuer(issuer)` / `remove_issuer(issuer)` | admin | Manage who may issue |
+| `set_admin(new_admin)` | admin and new admin | Handover |
+| `record_credential(issuer, subject, cred_hash, expires_at)` | issuer | Anchor a credential; replaces the subject's current one |
+| `revoke(by, subject, cred_hash)` | the recording issuer or admin | `cred_hash` must match, so a stale revoke cannot hit a newer credential |
+| `is_verified(subject)` | | Called by the allowance account |
+| `get_credential(subject)`, `is_issuer(issuer)`, `is_hash_revoked(hash)`, `admin()` | | Reads |
+| `bump(subject)` | | Keeper hook to extend storage TTL |
+
+Events: `IssuerRegistered`, `IssuerRemoved`, `CredentialRecorded`, `CredentialRevoked`, `AdminChanged`.
+
+Registry errors: 1 IssuerNotRegistered, 2 IssuerAlreadyRegistered, 3 InvalidExpiry, 4 UnknownCredential, 5 CredentialMismatch, 6 AlreadyRevoked, 7 HashRevoked, 8 NotAuthorized.
 
 ## Settlement Router
 
@@ -101,7 +147,9 @@ stellar contract build   # router tests load the built allowance Wasm
 cargo test
 ```
 
-Allowance tests cover: in-cap transfer passes, over-cap rejected, expired rejected, revoked rejected, cap resets next epoch, non-allowlisted destination rejected, unknown session key rejected, unverified owner cannot create a mandate. Router tests run against the real allowance Wasm and cover: settles once per payment ID (duplicate rejected), only the settlement authority can settle, invalid input rejected, refuses a wallet, the token contract, another contract and a look-alike that answers `get_mandate` (nothing moves), refuses an unknown, revoked, expired or other-token mandate, and reads the allowance mandate record field for field.
+Registry tests cover: credentials verify until expiry, only registered issuers can record and only with their signature, past expiry rejected, revocation stops verification and burns the hash, a stale revoke cannot hit a newer credential, only the recording issuer or the admin can revoke, removing an issuer invalidates its credentials, issuer management is admin-only, admin handover needs both signatures, and events are emitted.
+
+Allowance tests cover: in-cap transfer passes, over-cap rejected, expired rejected, revoked rejected, cap resets next epoch, non-allowlisted destination rejected, unknown session key rejected, unverified owner cannot create a mandate, and a revoked credential, an expired credential or a removed issuer blocks an existing mandate (and a new credential restores it). Router tests run against the real allowance Wasm and cover: settles once per payment ID (duplicate rejected), only the settlement authority can settle, invalid input rejected, refuses a wallet, the token contract, another contract and a look-alike that answers `get_mandate` (nothing moves), refuses an unknown, revoked, expired or other-token mandate, and reads the allowance mandate record field for field.
 
 ## Run the demo on testnet
 
@@ -115,6 +163,16 @@ node demo.js
 The demo creates a $50/day mandate for a fresh agent session key, then: $30 accepted, a second $30 rejected on-chain, revoke, $1 rejected on-chain. It prints an explorer link for each transaction.
 
 Rejected transfers are submitted on purpose. Simulation would catch them locally, but the point is a failed transaction on the public ledger, so the script reuses the footprint of the last accepted transfer and submits anyway.
+
+### Credential Registry run
+
+```sh
+stellar contract build
+cd scripts && npm install
+node registry-demo.js
+```
+
+Needs no `.env`: it creates fresh testnet accounts with Friendbot (keys saved to the gitignored `.registry-run.json`), deploys the Registry and an allowance account, and writes the public results to `evidence/<date>/`.
 
 ## License
 

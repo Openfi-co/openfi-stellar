@@ -1,0 +1,61 @@
+{
+  "network": "testnet",
+  "registry": "CABYG4CYLPKHPPERYHXOOVOMWM5ONQO2V3MF43A7VHWH25Q3NDCBQPNP",
+  "allowance_account": "CDTJGVHROJ2ZRO2KREJDAWUN66EHT263DMRRQM576MQSQBXQVC72FDJY",
+  "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "accounts": {
+    "admin": "GBUDWVKFUWFNKOLE2EC2HUM3ELFSULYURPZYVK6MOV6CR2VFAJ6HF4NJ",
+    "issuer": "GACP4PZ33IC5DR7MIVC34EZ46BZPBFERFNFMIS4VMD66ANBO6AC3WFSK",
+    "owner": "GAFROKLJDTN4SKCH7QF3JA4W7JYDQDBVXXXOLSWEDL6QG6NM34RE6EYB",
+    "payee": "GCYLZBZUND5HVOVLVDG4ZYN3DPIJNIEH3OPFOZEFU5MQB6MTWQI4BWIA"
+  },
+  "agent_session_key": "GAORBOOVSV6UDKV6LFQ3QZ4CU3DDQJLQ6YE6I4EIYO6KQ26MYWSX3PVY",
+  "mandate_id": 0,
+  "credential": {
+    "jti": "urn:uuid:4f62fb3a-9509-432e-8be6-87a802e69915",
+    "sha256": "e8391d7182d06d7368588418077835fd452be047fb7011eecc01e752b016f7f2",
+    "expires_at": 1829325907,
+    "vc_jwt": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImRpZDpwa2g6c3RlbGxhcjp0ZXN0bmV0OkdBQ1A0UFozM0lDNURSN01JVkMzNEVaNDZCWlBCRkVSRk5GTUlTNFZNRDY2QU5CTzZBQzNXRlNLI2tleS0xIn0.eyJpc3MiOiJkaWQ6cGtoOnN0ZWxsYXI6dGVzdG5ldDpHQUNQNFBaMzNJQzVEUjdNSVZDMzRFWjQ2QlpQQkZFUkZORk1JUzRWTUQ2NkFOQk82QUMzV0ZTSyIsInN1YiI6ImRpZDpwa2g6c3RlbGxhcjp0ZXN0bmV0OkdBRlJPS0xKRFRONFNLQ0g3UUYzSkE0VzdKWURRREJWWFhYT0xTV0VETDZRRzZOTTM0UkU2RVlCIiwiaWF0IjoxNzk3Nzg5OTA3LCJuYmYiOjE3OTc3ODk5MDcsImV4cCI6MTgyOTMyNTkwNywianRpIjoidXJuOnV1aWQ6NGY2MmZiM2EtOTUwOS00MzJlLThiZTYtODdhODAyZTY5OTE1IiwidmMiOnsiQGNvbnRleHQiOlsiaHR0cHM6Ly93d3cudzMub3JnLzIwMTgvY3JlZGVudGlhbHMvdjEiXSwidHlwZSI6WyJWZXJpZmlhYmxlQ3JlZGVudGlhbCIsIk9wZW5GaVZlcmlmaWVkQWNjb3VudENyZWRlbnRpYWwiXSwiY3JlZGVudGlhbFN1YmplY3QiOnsiaWQiOiJkaWQ6cGtoOnN0ZWxsYXI6dGVzdG5ldDpHQUZST0tMSkRUTjRTS0NIN1FGM0pBNFc3SllEUURCVlhYWE9MU1dFREw2UUc2Tk0zNFJFNkVZQiIsImJhbmtBY2NvdW50VmVyaWZpZWQiOnRydWUsIndhbGxldEJpbmRpbmciOnsibWV0aG9kIjoiU0VQLTEwIiwiaG9tZURvbWFpbiI6Im9wZW5maS5jbyIsImNoYWxsZW5nZVNoYTI1NiI6IjFlOTgxOTg3ZGEzMzYzMzUwZDFkZjk4YThhMjRiNWMzNjZhMTZlY2UwYmM4MzIzN2FiMzE0NGRiZmNkZWJhYzMifX19fQ.2iQxWGhKjLjo7Bh-nw41HIdiRKqOepUhZ8K7XdqnX27Ms0XDSypFar6_0R470YnBqt6iSo9L89egbrmj8j8hAQ"
+  },
+  "steps": [
+    {
+      "step": "register_issuer",
+      "status": "SUCCESS",
+      "tx": "c0bf31d9e16f6ae1317fc09a439144a8c739f3e60f3fe0b507ac37887167d800"
+    },
+    {
+      "step": "record_credential",
+      "status": "SUCCESS",
+      "tx": "6a36aacdd7ec42e6aba7ac044a6ba87320f39bc27e0944916e98193e2ee6d50c"
+    },
+    {
+      "step": "fund account (100 XLM)",
+      "status": "SUCCESS",
+      "tx": "350975ec07480c725f49d4b8f961e7080f7d36bab49214515fbe27942bfd5355"
+    },
+    {
+      "step": "create_mandate (20 XLM/day, 30 days)",
+      "status": "SUCCESS",
+      "tx": "46041075a4cd6295778731f31710b38d36edcf20a03ab8cfac3bb4c79fe9519b"
+    },
+    {
+      "step": "agent transfer, credential valid",
+      "status": "SUCCESS",
+      "tx": "a2acc7c67a37bdd969f01efa7867ee06323b9a448edcd3cf0a6b600da4fa5a9b"
+    },
+    {
+      "step": "revoke",
+      "status": "SUCCESS",
+      "tx": "10c5259b3c0dd962baf7d5359a0ef7bfe3b0250db1a7a8b15930f22250ad29d4"
+    },
+    {
+      "step": "agent transfer, credential revoked",
+      "status": "FAILED (rejected on-chain): Error(Contract, #1) NotVerified",
+      "tx": "f50f54e63f5abac895e2c05f4f037d5234fc716541351d0ac548a5d19a2368eb"
+    }
+  ],
+  "simulated": {
+    "create_mandate_after_revoke": "Error(Contract, #1)",
+    "reanchor_revoked_hash": "Error(Contract, #7)"
+  }
+}

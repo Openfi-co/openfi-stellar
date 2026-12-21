@@ -1,4 +1,5 @@
 // Shared helpers for the OpenFi Stellar demo scripts.
+import { randomBytes } from 'node:crypto';
 import {
   Address,
   BASE_FEE,
@@ -99,19 +100,51 @@ async function rebuildIfLate(fn) {
 }
 
 /** Standard invoke: simulate, assemble, sign with `source`, submit. */
-export const invoke = (...a) => rebuildIfLate(() => invokeOnce(...a));
-async function invokeOnce(contractId, method, args, source) {
+export const invoke = (contractId, method, args, source) =>
+  submitOp(new Contract(contractId).call(method, ...args), source, method);
+
+/** Simulate, assemble, sign with `source` and submit any Soroban operation. */
+export const submitOp = (...a) => rebuildIfLate(() => submitOpOnce(...a));
+async function submitOpOnce(op, source, label = 'op') {
   const account = await server.getAccount(source.publicKey());
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-    .addOperation(new Contract(contractId).call(method, ...args))
+    .addOperation(op)
     .setTimeout(60)
     .build();
-  dbg(`${method}: preparing`);
+  dbg(`${label}: preparing`);
   const prepared = await server.prepareTransaction(tx);
-  dbg(`${method}: submitting`);
+  dbg(`${label}: submitting`);
   const r = await send(prepared, source);
-  if (!r.ok) throw new Error(`${method} failed on-chain: ${txUrl(r.hash)}`);
+  if (!r.ok) throw new Error(`${label} failed on-chain: ${txUrl(r.hash)}`);
   return r;
+}
+
+/** Upload a contract's Wasm (no-op on-chain if already uploaded). Returns its hash. */
+export async function uploadWasm(wasm, source) {
+  const r = await submitOp(Operation.uploadContractWasm({ wasm }), source, 'upload');
+  return { ...r, wasmHash: Buffer.from(r.returnValue) };
+}
+
+/** Create a contract instance from uploaded Wasm, running its constructor. */
+export async function deploy(wasmHash, constructorArgs, source) {
+  const op = Operation.createCustomContract({
+    address: new Address(source.publicKey()),
+    wasmHash,
+    constructorArgs,
+    salt: randomBytes(32),
+  });
+  const r = await submitOp(op, source, 'deploy');
+  return { ...r, contractId: r.returnValue };
+}
+
+/** Create and fund a testnet account through Friendbot. */
+export async function friendbot(publicKey) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`https://friendbot.stellar.org/?addr=${publicKey}`);
+    if (res.ok) return;
+    if (attempt >= 4) throw new Error(`friendbot ${res.status} for ${publicKey}`);
+    await new Promise((r) => setTimeout(r, 3000 * attempt));
+  }
 }
 
 /** Read-only call via simulation. */
@@ -234,14 +267,19 @@ const ALLOWANCE_ERRORS = {
   10: 'InvalidAmount', 11: 'InvalidMandate', 12: 'SessionKeyInUse', 13: 'UnknownMandate',
 };
 
-/** The allowance contract error recorded in a failed transaction, e.g. "Error(Contract, #5) CapExceeded". */
-export async function contractError(hashHex) {
+export const REGISTRY_ERRORS = {
+  1: 'IssuerNotRegistered', 2: 'IssuerAlreadyRegistered', 3: 'InvalidExpiry', 4: 'UnknownCredential',
+  5: 'CredentialMismatch', 6: 'AlreadyRevoked', 7: 'HashRevoked', 8: 'NotAuthorized',
+};
+
+/** The contract error recorded in a failed transaction, e.g. "Error(Contract, #5) CapExceeded". */
+export async function contractError(hashHex, names = ALLOWANCE_ERRORS) {
   const r = await server.getTransaction(hashHex);
   for (const e of r.diagnosticEventsXdr ?? []) {
     for (const t of e.event().body().v0().topics()) {
       if (t.switch().name === 'scvError' && t.error().switch().name === 'sceContract') {
         const code = t.error().contractCode();
-        return `Error(Contract, #${code}) ${ALLOWANCE_ERRORS[code] ?? ''}`.trim();
+        return `Error(Contract, #${code}) ${names[code] ?? ''}`.trim();
       }
     }
   }

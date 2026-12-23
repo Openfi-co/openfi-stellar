@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Contracts (unit and property tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target wasm32v1-none && rustup default stable
+      - uses: stellar/stellar-cli@v30.0.1
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: contracts-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      # Router tests run against the built allowance Wasm.
+      - run: stellar contract build
+      - run: cargo test --workspace --locked
+
+  fuzz:
+    name: Fuzz the allowance contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install nightly --profile minimal
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/cargo-fuzz
+            contracts/allowance/fuzz/target
+          key: fuzz-${{ runner.os }}-${{ hashFiles('contracts/allowance/fuzz/Cargo.lock') }}
+      - run: command -v cargo-fuzz || cargo install cargo-fuzz --locked
+      - run: cargo +nightly fuzz run mandate -- -max_total_time=120 -max_len=960
+        working-directory: contracts/allowance
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: fuzz-failure
+          path: contracts/allowance/fuzz/artifacts
+
+  scripts:
+    name: Credential script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm test

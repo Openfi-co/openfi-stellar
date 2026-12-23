@@ -6,17 +6,42 @@ OpenFi lets treasury teams and AI agents pull funds from bank accounts under on-
 
 | Part | State |
 |---|---|
-| Allowance State Machine (cap per epoch, expiry, revoke, destination allowlist) | **Real**, deployed on testnet |
+| Allowance State Machine: several tokens and agent keys per mandate; limits per payment, per epoch, per destination, per key and in total; expiry; revocation of a key or the whole mandate | **Real**, deployed on testnet ([CA5NZJWH…PXLO](https://stellar.expert/explorer/testnet/contract/CA5NZJWHXZCO7T7Q4DXH3TWSXUKKIWXEQDPPQK7V5GVY6AV2LYBMPXLO)). Unit, property and fuzz tests in CI. |
 | Credential Registry: SEP-10 wallet binding, W3C VC-JWT issuance, hash anchored on-chain, verification level, one wallet per person, revocation | **Real**, deployed on testnet ([CARYG5CN…6RHS](https://stellar.expert/explorer/testnet/contract/CARYG5CNPKOWXS6EWU622NVZKERIAIZJEMG6CY5KJAKQ7U3OBRDH6RHS)). The allowance account checks it at mandate creation **and on every transfer**, so revoking a credential stops the owner's mandates at once. The 2026-11-09 evidence contract below predates the Registry and still uses the earlier issuer allowlist. |
 | Settlement Router: releases USDC for a cleared bank debit, idempotent per payment ID | **Real**, deployed on testnet ([CD5ITC5U…DKOC](https://stellar.expert/explorer/testnet/contract/CD5ITC5UHNNIEZO254RVAXNCHTWHYQN45I6KGUJYBNMOEYDD7EC2DKOC)). The evidence run below used the earlier router ([CDG3QJXN…KJCI](https://stellar.expert/explorer/testnet/contract/CDG3QJXN5CSDH7MXH5FXQVLG4O5GAYXJWCBHCTK3AMCN45QA3MWLKJCI)), which had no mandate check. |
 | Bank-debit webhook listener (`scripts/settle-server.js`) | **Real**. Driven end to end by a sandbox bank debit from Flick's open banking sandbox (see below). |
+| Router accepts the current allowance account | **Real**, deployed on testnet ([CDQQQU2Q…D2DK](https://stellar.expert/explorer/testnet/contract/CDQQQU2QDYJJ7NGW47L2QIHXDQOT7JOMYYGHIGTCEXKEQM27RKJWD2DK)). It also refuses a mandate whose owner is no longer verified. The routers above are pinned to earlier allowance code. |
 | Router pays only into a live mandate | **Real** in code: `settle` refuses any destination that does not run the allowance account code (Wasm hash checked on-chain) or whose mandate is unknown, revoked, expired or for another token. Live on the testnet router above: a 1 USDC settle into a live mandate ([129f1396…](https://stellar.expert/explorer/testnet/tx/129f139695fa9f80169138921e5581b5f44937f53922ff6471d345f5b729a5a5), `Settled` carries `mandate_id`). |
 | Router authority | Prototype uses a single key; production uses a threshold multisig. |
-| One token and one session key per mandate | Prototype limits. Multi-token and multi-key mandates are funded work. |
 
 ## Testnet evidence
 
-Run of 2026-11-09 (UTC) with Circle's testnet USDC, the same run as the demo video. Every row is verifiable on the explorer; the two failed transactions show the contract's error code in their diagnostic events.
+### Allowance account: every limit
+
+Run of 2026-12-23 (UTC), `scripts/allowance-demo.js`, with fresh testnet keys. The tokens are native XLM and TUSD, a test asset the run issues. One mandate: 30 XLM a payment and 50 a day; the payee gets at most 45 a day and the supplier 5; the helper key may spend 10 a day; TUSD is counted separately. Every refusal is a failed transaction carrying the contract's own error. Full record: [`evidence/2026-12-23/allowance-run.json`](evidence/2026-12-23/allowance-run.json).
+
+| Step | Result | Transaction |
+|---|---|---|
+| An owner nobody verified creates a mandate | rejected, `#1` NotVerified | [ec43fa4d…](https://stellar.expert/explorer/testnet/tx/ec43fa4d0838d315c478ea5d809987060ff9e776102bd0c5bb0f999f8c641500) |
+| Verified owner creates the mandate | accepted | [597bc91c…](https://stellar.expert/explorer/testnet/tx/597bc91cc8e795f8fa5a254598a659ef5a6b955d23cac0c57c587b6e0933e3eb) |
+| Agent pays the payee 30 XLM | accepted | [62147777…](https://stellar.expert/explorer/testnet/tx/62147777a6d72fc91c102fed3d659dcc3c20ddbc2b69e5d02170be20269d4e72) |
+| 31 XLM in one payment | rejected, `#16` PerPaymentCapExceeded | [76e8c4c4…](https://stellar.expert/explorer/testnet/tx/76e8c4c4c337b314c39200dd5e396423fb6ffeee8273febd1669cd3e3392c1ac) |
+| Agent pays the supplier 5 XLM | accepted | [1ab3b85a…](https://stellar.expert/explorer/testnet/tx/1ab3b85a5b00470b53166eaf5ff2e5720c7e7f7a1c2c2363103b178d562c4320) |
+| 1 XLM more to the supplier | rejected, `#17` DestinationCapExceeded | [8a22caa0…](https://stellar.expert/explorer/testnet/tx/8a22caa094c5ceaf4696edb34c3d198d2df6118ac22ba74980271bcaf1f634f0) |
+| Helper key pays the payee 10 XLM | accepted | [aa062091…](https://stellar.expert/explorer/testnet/tx/aa0620914232fd31cebc1e76c354891363478c57803770da353db1bfaca1d33d) |
+| 1 XLM more with the helper key | rejected, `#18` SessionCapExceeded | [019c29f1…](https://stellar.expert/explorer/testnet/tx/019c29f11f581254fe1f466b98e4e7b652685b84065b9eb5a0beea62a17ca352) |
+| Agent pays 6 XLM with 45 of 50 used | rejected, `#5` CapExceeded | [7742cbd9…](https://stellar.expert/explorer/testnet/tx/7742cbd94ef411618cca8c76b8c4f7cea00700bc1dd29d39201e5ef72f3a652d) |
+| Agent pays the payee 20 TUSD | accepted | [9ecca031…](https://stellar.expert/explorer/testnet/tx/9ecca0311dbae2f97e388bae20ebc98502deea7f192d9a37bb23d847216711a6) |
+| A payee that is not on the mandate | rejected, `#6` DestinationNotAllowed | [ccf30a39…](https://stellar.expert/explorer/testnet/tx/ccf30a396fb08e7dcc4fd90ca43c22ddd9179834540b3be16cccf816d26457be) |
+| A second mandate after its 60-second expiry | rejected, `#4` MandateExpired | [21c461d3…](https://stellar.expert/explorer/testnet/tx/21c461d3a74c11d07cf2c440bc9ffdcde6f4155b09fe54174feab59439aee6bb) |
+| The Router settles 20 XLM into the mandate | accepted | [b05ccd24…](https://stellar.expert/explorer/testnet/tx/b05ccd2475bfc811622942c7211fc1ca5d138c40b93f90839b3d1d0e1072c0ad) |
+| Helper key after the owner revoked it | rejected, `#14` SessionKeyRevoked | [b20739e1…](https://stellar.expert/explorer/testnet/tx/b20739e135a59c9eb96b4960408f39ef5eaa8f92ae29d489ebd08f3295f5c72b) |
+| The other key still works | accepted | [a3bb2187…](https://stellar.expert/explorer/testnet/tx/a3bb21873ab11b0eef1a512886858dc97f510758608575feb0997ddd767d704f) |
+| Agent after the owner revoked the mandate | rejected, `#3` MandateRevoked | [9fcd54d8…](https://stellar.expert/explorer/testnet/tx/9fcd54d80895d82752f876d2860ee67843eea358ea43b1cbe1a5321f87fe40c4) |
+
+### First prototype: the demo video run
+
+Run of 2026-11-09 (UTC) with Circle's testnet USDC, the same run as the demo video, on the first version of the allowance contract (one token and one key per mandate). Every row is verifiable on the explorer; the two failed transactions show the contract's error code in their diagnostic events.
 
 | Item | Link |
 |---|---|
@@ -65,34 +90,51 @@ After revocation, simulation also shows the owner cannot create a new mandate (`
 ## How it works
 
 ```
-owner ──create_mandate / revoke_mandate──►  Allowance account (custom account, holds funds)
-                                               │
-agent ──signs auth with session key──► token.transfer(account → payee, amount)
-                                               │
-                                   host calls account.__check_auth
-                                   ├─ session key known and signature valid
-                                   ├─ mandate not revoked, not expired
-                                   ├─ owner still verified in the Credential Registry
-                                   ├─ call is token.transfer from this account
-                                   ├─ destination allowlisted
-                                   └─ spent this epoch + amount ≤ cap  → else reject
+owner ──create_mandate / add_session_key / revoke──►  Allowance account (custom account, holds funds)
+                                                         │
+agent ──signs auth with its session key──► token.transfer(account → payee, amount)
+                                                         │
+                                             host calls account.__check_auth
+                                             ├─ session key known and signature valid
+                                             ├─ mandate and key not revoked, not expired
+                                             ├─ owner still verified in the Credential Registry
+                                             ├─ call is a transfer, from this account, of a listed token
+                                             ├─ destination listed for that token (and verified, if the mandate asks)
+                                             └─ amount fits every limit  → else reject
 ```
+
+Amounts of different tokens do not add up, so every limit is per token:
+
+| Limit | Set in | Error |
+|---|---|---|
+| per payment | the mandate | 16 PerPaymentCapExceeded |
+| per epoch | the mandate | 5 CapExceeded |
+| per epoch, for one destination | the mandate | 17 DestinationCapExceeded |
+| per epoch, for one agent key | the key; never above the mandate's | 18 SessionCapExceeded |
+| over the mandate's life | the mandate | 19 TotalCapExceeded |
+
+Terms are fixed for a mandate's life. A mandate takes up to 4 tokens and 16 destinations, and any number of keys. A key belongs to one mandate, and once revoked it cannot be added again.
 
 Contract: [`contracts/allowance/src/lib.rs`](contracts/allowance/src/lib.rs)
 
 | Function | Auth | Purpose |
 |---|---|---|
 | `__constructor(owner, registry)` | | Sets the owner and the Credential Registry |
-| `create_mandate(session_key, token, cap_per_epoch, epoch_secs, expires_at, allowed_destinations)` | owner, verified | Returns a mandate id |
-| `revoke_mandate(mandate_id)` | owner | Immediate |
-| `remaining(mandate_id)` | | Spendable now in the current epoch (0 if the owner is no longer verified) |
+| `create_mandate(terms, sessions)` | owner, verified | Returns a mandate id. `terms`: tokens with their limits, destinations with theirs, epoch length, expiry, the Registry level payees must hold (0 none). `sessions`: the first agent keys |
+| `revoke_mandate(mandate_id)` | owner | Immediate, for every key |
+| `add_session_key(mandate_id, session)` | owner | Another agent key: its limit per token and its expiry |
+| `revoke_session_key(session_key)` | owner | Immediate; the mandate's other keys keep working |
+| `remaining(mandate_id, token)` | | Left this epoch and in total, and when the epoch resets. 0 if the mandate cannot spend |
+| `spendable(session_key, token, destination)` | | The largest payment this key could make to this destination now, under every limit |
+| `check_fundable(mandate_id, token)` | | What the Router asks before it pays: mandate live, for this token, owner verified |
+| `get_mandate(mandate_id)`, `get_session(session_key)` | | Reads |
 | `withdraw(token, to, amount)` | owner | Owner's own funds, not mandate-limited |
 | `bump(mandate_id)` | | Keeper hook to extend storage TTL |
 | `owner()`, `registry()` | | Reads |
 
-Events: `MandateCreated`, `MandateRevoked`, `AllowanceConsumed`.
+Events: `MandateCreated`, `MandateRevoked`, `SessionKeyAdded`, `SessionKeyRevoked`, `AllowanceConsumed`, `Withdrawn`.
 
-Error codes: 1 NotVerified, 2 UnknownSessionKey, 3 MandateRevoked, 4 MandateExpired, 5 CapExceeded, 6 DestinationNotAllowed, 7 TokenNotAllowed, 8 FunctionNotAllowed, 9 BadArgs, 10 InvalidAmount, 11 InvalidMandate, 12 SessionKeyInUse, 13 UnknownMandate.
+Error codes: 1 NotVerified, 2 UnknownSessionKey, 3 MandateRevoked, 4 MandateExpired, 5 CapExceeded, 6 DestinationNotAllowed, 7 TokenNotAllowed, 8 FunctionNotAllowed, 9 BadArgs, 10 InvalidAmount, 11 InvalidMandate, 12 SessionKeyInUse, 13 UnknownMandate, 14 SessionKeyRevoked, 15 SessionKeyExpired, 16 PerPaymentCapExceeded, 17 DestinationCapExceeded, 18 SessionCapExceeded, 19 TotalCapExceeded, 20 PayeeNotVerified, 21 InvalidSessionKey.
 
 Amounts are integers in the token's base units (7 decimals: 50 USDC = `500000000`).
 
@@ -137,12 +179,12 @@ When a bank debit clears off-chain, the settlement authority calls `settle(payme
 
 The router never pays an arbitrary address, not even on the settlement authority's say-so. Before any transfer it checks, on-chain:
 
-1. The destination is a contract running the allowance account code: its Wasm hash equals the hash fixed in the router's constructor. Wallets, asset contracts and look-alike contracts that answer `get_mandate` are refused before they are called.
-2. The account holds `mandate_id` (`get_mandate`), and the mandate is not revoked, not expired and is for the router's token.
+1. The destination is a contract running the allowance account code: its Wasm hash equals the hash fixed in the router's constructor. Wallets, asset contracts and look-alike contracts are refused before they are called.
+2. The account's `check_fundable` agrees: the mandate exists, is not revoked or expired and is for the router's token, and its owner is still verified in the Credential Registry.
 
 `scripts/settle-server.js` receives the "payment cleared" webhook, checks its HMAC signature, maps it to a settlement (one function, `parseClearedDebit`, knows the payload shape; the charge's `mandate_id` metadata names the mandate it funds) and calls the router. Redelivered webhooks return `already_settled`.
 
-Router errors: 1 DuplicatePayment, 2 InvalidAmount, 3 InvalidPaymentId, 4 NotAMandateAccount, 5 UnknownMandate, 6 MandateRevoked, 7 MandateExpired.
+Router errors: 1 DuplicatePayment, 2 InvalidAmount, 3 InvalidPaymentId, 4 NotAMandateAccount, 5 UnknownMandate, 6 MandateRevoked, 7 MandateExpired, 8 NotVerified.
 
 ## Run the tests
 
@@ -155,30 +197,38 @@ cargo test
 
 Registry tests cover: credentials verify until expiry, only registered issuers can record and only with their signature, past expiry rejected, revocation stops verification and burns the hash, a stale revoke cannot hit a newer credential, only the recording issuer or the admin can revoke, removing an issuer invalidates its credentials, issuer management is admin-only, admin handover needs both signatures, events are emitted, levels are enforced, and a person's second wallet is refused (also after revocation, after expiry and through another issuer) while the same wallet can renew.
 
-Allowance tests cover: in-cap transfer passes, over-cap rejected, expired rejected, revoked rejected, cap resets next epoch, non-allowlisted destination rejected, unknown session key rejected, unverified owner cannot create a mandate, and a revoked credential, an expired credential or a removed issuer blocks an existing mandate (and a new credential restores it). Router tests run against the real allowance Wasm and cover: settles once per payment ID (duplicate rejected), only the settlement authority can settle, invalid input rejected, refuses a wallet, the token contract, another contract and a look-alike that answers `get_mandate` (nothing moves), refuses an unknown, revoked, expired or other-token mandate, and reads the allowance mandate record field for field.
+Allowance tests, in three layers:
+
+- **Unit tests** ([`src/test.rs`](contracts/allowance/src/test.rs)): each limit on its own, epoch resets, several transfers in one authorization, everything a session key must not be able to sign, revocation and expiry of keys and mandates, the Registry checks, invalid terms, owner-only calls, and events.
+- **Property tests** ([`tests/properties.rs`](contracts/allowance/tests/properties.rs)): random sequences of payments, revocations and time jumps run against the contract and against a [reference model](contracts/allowance/tests/model/mod.rs) that adds up payments instead of keeping counters. Every decision must match, and every outcome must be reached.
+- **Fuzzing** ([`fuzz/`](contracts/allowance/fuzz/fuzz_targets/mandate.rs)): the same model, driven by coverage. `cd contracts/allowance && cargo +nightly fuzz run mandate -- -max_total_time=60` (needs `cargo install cargo-fuzz`).
+
+Router tests run against the real allowance Wasm and cover: settles once per payment ID (duplicate rejected), only the settlement authority can settle, invalid input rejected, refuses a wallet, the token contract, another contract and a look-alike (nothing moves), refuses an unknown, revoked, expired or other-token mandate, and refuses a mandate whose owner is no longer verified.
+
+`cd scripts && npm test` checks wallet binding and credentials offline. All of this runs in [CI](.github/workflows/ci.yml) on every pull request.
 
 ## Run the demo on testnet
 
+`allowance-demo.js` and `registry-demo.js` need no `.env`: each creates fresh testnet accounts with Friendbot (keys saved to a gitignored `.*-run.json`), deploys the contracts, and writes the public results to `evidence/<date>/`.
+
 ```sh
+stellar contract build
 cd scripts && npm install
+node allowance-demo.js   # every limit of the allowance account
+node registry-demo.js    # credential issued, used, revoked
+```
+
+`demo.js` is the run in the demo video. It needs an allowance account deployed from this code and funded with the token:
+
+```sh
 cp ../.env.example ../.env   # fill in testnet values
 set -a; . ../.env; set +a
 node demo.js
 ```
 
-The demo creates a $50/day mandate for a fresh agent session key, then: $30 accepted, a second $30 rejected on-chain, revoke, $1 rejected on-chain. It prints an explorer link for each transaction.
+It creates a $50/day mandate for a fresh agent session key, then: $30 accepted, a second $30 rejected on-chain, revoke, $1 rejected on-chain. It prints an explorer link for each transaction.
 
 Rejected transfers are submitted on purpose. Simulation would catch them locally, but the point is a failed transaction on the public ledger, so the script reuses the footprint of the last accepted transfer and submits anyway.
-
-### Credential Registry run
-
-```sh
-stellar contract build
-cd scripts && npm install
-node registry-demo.js
-```
-
-Needs no `.env`: it creates fresh testnet accounts with Friendbot (keys saved to the gitignored `.registry-run.json`), deploys the Registry and an allowance account, and writes the public results to `evidence/<date>/`.
 
 ## License
 

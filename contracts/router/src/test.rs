@@ -23,6 +23,8 @@ struct Setup {
     authority: Address,
     account: allowance::Client<'static>,
     mandate_id: u64,
+    registry: registry::CredentialRegistryClient<'static>,
+    owner: Address,
 }
 
 fn setup() -> Setup {
@@ -58,19 +60,30 @@ fn setup() -> Setup {
         authority,
         account,
         mandate_id,
+        registry,
+        owner,
         env,
     }
 }
 
 fn new_mandate(env: &Env, account: &allowance::Client, token: &Address) -> u64 {
-    account.create_mandate(
-        &BytesN::random(env),
-        token,
-        &(50 * USDC),
-        &DAY,
-        &(env.ledger().timestamp() + 30 * DAY),
-        &vec![env, Address::generate(env)],
-    )
+    let terms = allowance::Terms {
+        tokens: vec![env, allowance::TokenLimit {
+            token: token.clone(),
+            per_payment: 50 * USDC,
+            per_epoch: 50 * USDC,
+            total: 1_000 * USDC,
+        }],
+        destinations: vec![env, allowance::DestinationLimit {
+            destination: Address::generate(env),
+            token: token.clone(),
+            per_epoch: 50 * USDC,
+        }],
+        epoch_secs: DAY,
+        expires_at: env.ledger().timestamp() + 30 * DAY,
+        payee_level: 0,
+    };
+    account.create_mandate(&terms, &vec![env])
 }
 
 fn pid(s: &Setup, id: &str) -> String {
@@ -133,36 +146,21 @@ fn rejects_bad_input() {
     );
 }
 
-/// Pretends to be an allowance account: answers `get_mandate` with a live
-/// mandate for any id. Its code is not the allowance code.
+/// Pretends to be an allowance account: says yes to any mandate. Its code is
+/// not the allowance code.
 #[contract]
 struct Impostor;
 
 #[contractimpl]
 impl Impostor {
-    pub fn __constructor(env: Env, token: Address) {
-        env.storage().instance().set(&0u32, &token);
-    }
-    pub fn get_mandate(env: Env, _mandate_id: u64) -> Mandate {
-        Mandate {
-            session_key: BytesN::from_array(&env, &[7; 32]),
-            token: env.storage().instance().get(&0u32).unwrap(),
-            cap_per_epoch: 1_000_000 * USDC,
-            epoch_secs: DAY,
-            epoch_start: 0,
-            spent_this_epoch: 0,
-            expires_at: u64::MAX,
-            allowed_destinations: Vec::new(&env),
-            revoked: false,
-        }
-    }
+    pub fn check_fundable(_env: Env, _mandate_id: u64, _token: Address) {}
 }
 
 #[test]
 fn never_pays_anything_but_an_allowance_account() {
     let s = setup();
     s.env.mock_all_auths();
-    let impostor = s.env.register(Impostor, (s.token.address.clone(),));
+    let impostor = s.env.register(Impostor, ());
     let wallet = Address::generate(&s.env);
     for (i, dest) in [
         wallet.clone(),
@@ -210,17 +208,27 @@ fn refuses_a_mandate_that_is_unknown_revoked_expired_or_for_another_token() {
 }
 
 #[test]
-fn reads_the_allowance_mandate_record_field_for_field() {
+fn refuses_a_mandate_whose_owner_is_no_longer_verified() {
     let s = setup();
-    let theirs = s.account.get_mandate(&s.mandate_id);
-    let ours = AllowanceClient::new(&s.env, &s.account.address).get_mandate(&s.mandate_id);
-    assert_eq!(ours.session_key, theirs.session_key);
-    assert_eq!(ours.token, theirs.token);
-    assert_eq!(ours.cap_per_epoch, theirs.cap_per_epoch);
-    assert_eq!(ours.epoch_secs, theirs.epoch_secs);
-    assert_eq!(ours.epoch_start, theirs.epoch_start);
-    assert_eq!(ours.spent_this_epoch, theirs.spent_this_epoch);
-    assert_eq!(ours.expires_at, theirs.expires_at);
-    assert_eq!(ours.allowed_destinations, theirs.allowed_destinations);
-    assert_eq!(ours.revoked, theirs.revoked);
+    s.env.mock_all_auths();
+    let acct = &s.account.address;
+    let cred = s.registry.get_credential(&s.owner).unwrap();
+    s.registry.revoke(&cred.issuer, &s.owner, &cred.cred_hash);
+    let id = pid(&s, "pay_unverified");
+    assert_eq!(
+        s.router.try_settle(&id, acct, &s.mandate_id, &(10 * USDC)),
+        Err(Ok(Error::NotVerified))
+    );
+    assert_eq!(s.token.balance(acct), 0);
+    // Nothing was recorded, so it can settle once the owner is verified again.
+    s.registry.record_credential(
+        &cred.issuer,
+        &s.owner,
+        &BytesN::random(&s.env),
+        &1,
+        &(1_000_000 + 365 * DAY),
+        &cred.nullifier,
+    );
+    s.router.settle(&id, acct, &s.mandate_id, &(10 * USDC));
+    assert_eq!(s.token.balance(acct), 10 * USDC);
 }

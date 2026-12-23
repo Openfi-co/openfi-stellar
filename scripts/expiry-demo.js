@@ -2,8 +2,8 @@
 // a transfer before expiry and rejects the same transfer after it.
 //
 //   node expiry-demo.js        (same env as demo.js)
-import { Keypair, xdr } from '@stellar/stellar-sdk';
-import { addr, agentTransfer, bytes, contractUrl, i128, invoke, kp, txUrl, u64, units } from './lib.js';
+import { Keypair } from '@stellar/stellar-sdk';
+import { agentTransfer, contractUrl, invoke, kp, simpleMandate, txUrl, units } from './lib.js';
 
 const need = (k) => process.env[k] ?? (console.error(`missing env ${k}`), process.exit(1));
 const ACCOUNT = need('ACCOUNT_CONTRACT');
@@ -24,14 +24,7 @@ console.log(`Allowance account: ${contractUrl(ACCOUNT)}`);
 const agent = Keypair.random();
 const expiresAt = Math.floor(Date.now() / 1000) + EXPIRES_IN;
 
-const created = await invoke(ACCOUNT, 'create_mandate', [
-  bytes(agent.rawPublicKey()),
-  addr(TOKEN),
-  i128(units(50)),
-  u64(86_400),
-  u64(expiresAt),
-  xdr.ScVal.scvVec([addr(PAYEE)]),
-], owner);
+const created = await invoke(ACCOUNT, 'create_mandate', simpleMandate({ token: TOKEN, payee: PAYEE, key: agent, perDay: 50, expiresAt }), owner);
 log(`Mandate #${created.returnValue} created: $50/day cap, expires in ${EXPIRES_IN}s`, created);
 
 const pay = () =>

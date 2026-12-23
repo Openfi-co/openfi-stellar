@@ -1,0 +1,55 @@
+{
+  "_links": {
+    "self": {
+      "href": "https://horizon-testnet.stellar.org/transactions/b82d8bb4ac561c26b298325dcebc3b91732594386cbe2332584878bc1b8c83c1"
+    },
+    "account": {
+      "href": "https://horizon-testnet.stellar.org/accounts/GD2GTTM4QANXO3LUEYZWNKXEAJP4OZWHSU5DJWA4IRNVW4RUNJ432XYJ"
+    },
+    "ledger": {
+      "href": "https://horizon-testnet.stellar.org/ledgers/6401164"
+    },
+    "operations": {
+      "href": "https://horizon-testnet.stellar.org/transactions/b82d8bb4ac561c26b298325dcebc3b91732594386cbe2332584878bc1b8c83c1/operations{?cursor,limit,order}",
+      "templated": true
+    },
+    "effects": {
+      "href": "https://horizon-testnet.stellar.org/transactions/b82d8bb4ac561c26b298325dcebc3b91732594386cbe2332584878bc1b8c83c1/effects{?cursor,limit,order}",
+      "templated": true
+    },
+    "precedes": {
+      "href": "https://horizon-testnet.stellar.org/transactions?order=asc&cursor=27492790036545536"
+    },
+    "succeeds": {
+      "href": "https://horizon-testnet.stellar.org/transactions?order=desc&cursor=27492790036545536"
+    },
+    "transaction": {
+      "href": "https://horizon-testnet.stellar.org/transactions/b82d8bb4ac561c26b298325dcebc3b91732594386cbe2332584878bc1b8c83c1"
+    }
+  },
+  "id": "b82d8bb4ac561c26b298325dcebc3b91732594386cbe2332584878bc1b8c83c1",
+  "paging_token": "27492790036545536",
+  "successful": true,
+  "hash": "b82d8bb4ac561c26b298325dcebc3b91732594386cbe2332584878bc1b8c83c1",
+  "ledger": 6401164,
+  "created_at": "2026-12-23T12:37:58Z",
+  "source_account": "GD2GTTM4QANXO3LUEYZWNKXEAJP4OZWHSU5DJWA4IRNVW4RUNJ432XYJ",
+  "source_account_sequence": "27492772856463361",
+  "fee_account": "GD2GTTM4QANXO3LUEYZWNKXEAJP4OZWHSU5DJWA4IRNVW4RUNJ432XYJ",
+  "fee_charged": "1275181",
+  "max_fee": "1470292",
+  "operation_count": 1,
+  "envelope_xdr": "AAAAAgAAAAD0ac2cgBt3bXQmM2aq5AJfx2bHlTo02BxEW1tyNGp5vQAWb1QAYayIAAAAAQAAAAEAAAAAAAAAAAAAAABrK8DeAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABbX6CR8byM1qoJq19qh77eRO32/t+NMXrvSyUe5mcsdAAAAARcmVjb3JkX2NyZWRlbnRpYWwAAAAAAAAGAAAAEgAAAAAAAAAA9GnNnIAbd210JjNmquQCX8dmx5U6NNgcRFtbcjRqeb0AAAASAAAAAAAAAAA9jlTg/I+PVq0Rz+G1kcm61a/b1CzETT5YXwEfhozD7wAAAA0AAAAgao7wpgQfH/t+kF0WNiLKTFM8/LtG5xM1pFipP1pLsKgAAAADAAAAAQAAAAUAAAAAbQz0IgAAAA0AAAAgGvBE+ndkgjqQfL0xv50C1MOHYhlv6Zvoe2zczyNkTFIAAAABAAAAAAAAAAAAAAABbX6CR8byM1qoJq19qh77eRO32/t+NMXrvSyUe5mcsdAAAAARcmVjb3JkX2NyZWRlbnRpYWwAAAAAAAAGAAAAEgAAAAAAAAAA9GnNnIAbd210JjNmquQCX8dmx5U6NNgcRFtbcjRqeb0AAAASAAAAAAAAAAA9jlTg/I+PVq0Rz+G1kcm61a/b1CzETT5YXwEfhozD7wAAAA0AAAAgao7wpgQfH/t+kF0WNiLKTFM8/LtG5xM1pFipP1pLsKgAAAADAAAAAQAAAAUAAAAAbQz0IgAAAA0AAAAgGvBE+ndkgjqQfL0xv50C1MOHYhlv6Zvoe2zczyNkTFIAAAAAAAAAAQAAAAAAAAAEAAAABgAAAAFtfoJHxvIzWqgmrX2qHvt5E7fb+340xeu9LJR7mZyx0AAAABAAAAABAAAAAgAAAA8AAAAGSXNzdWVyAAAAAAASAAAAAAAAAAD0ac2cgBt3bXQmM2aq5AJfx2bHlTo02BxEW1tyNGp5vQAAAAEAAAAGAAAAAW1+gkfG8jNaqCatfaoe+3kTt9v7fjTF670slHuZnLHQAAAAEAAAAAEAAAACAAAADwAAAAdSZXZva2VkAAAAAA0AAAAgao7wpgQfH/t+kF0WNiLKTFM8/LtG5xM1pFipP1pLsKgAAAABAAAABgAAAAFtfoJHxvIzWqgmrX2qHvt5E7fb+340xeu9LJR7mZyx0AAAABQAAAABAAAABwRvwFDz+OykoK1TDCNlwsDoKZ0ExSLUAFcJYoCwuZRTAAAAAgAAAAYAAAABbX6CR8byM1qoJq19qh77eRO32/t+NMXrvSyUe5mcsdAAAAAQAAAAAQAAAAIAAAAPAAAACkNyZWRlbnRpYWwAAAAAABIAAAAAAAAAAD2OVOD8j49WrRHP4bWRybrVr9vULMRNPlhfAR+GjMPvAAAAAQAAAAYAAAABbX6CR8byM1qoJq19qh77eRO32/t+NMXrvSyUe5mcsdAAAAAQAAAAAQAAAAIAAAAPAAAACU51bGxpZmllcgAAAAAAAA0AAAAgGvBE+ndkgjqQfL0xv50C1MOHYhlv6Zvoe2zczyNkTFIAAAABAAwOUAAAAAAAAAJgAAAAAAAWbvAAAAABNGp5vQAAAEDQtIH1++XwrD4gTV2PoSDqNiEAdOAa+ScQmJm9eLc2h4EKAv0Y1mPRSWjcDDoxSmvZSQjvDOnfCr+jdvtIoycD",
+  "result_xdr": "AAAAAAATdS0AAAAAAAAAAQAAAAAAAAAYAAAAAAHa2BLQGmI+IjLzFaPiS6OYXa0PYiHDSk/8nTfOtMjXAAAAAA==",
+  "fee_meta_xdr": "AAAAAgAAAAMAYayIAAAAAAAAAAD0ac2cgBt3bXQmM2aq5AJfx2bHlTo02BxEW1tyNGp5vQAAABdIdugAAGGsiAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAEAYayMAAAAAAAAAAD0ac2cgBt3bXQmM2aq5AJfx2bHlTo02BxEW1tyNGp5vQAAABdIYHisAGGsiAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==",
+  "memo_type": "none",
+  "signatures": [
+    "0LSB9fvl8Kw+IE1dj6Eg6jYhAHTgGvknEJiZvXi3NoeBCgL9GNZj0Ulo3Aw6MUpr2UkI7wzp3wq/o3b7SKMnAw=="
+  ],
+  "preconditions": {
+    "timebounds": {
+      "min_time": "0",
+      "max_time": "1798029534"
+    }
+  }
+}

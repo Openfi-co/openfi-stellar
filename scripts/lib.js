@@ -54,8 +54,59 @@ export const units = (n) => BigInt(Math.round(n * 1e7));
 
 export const addr = (a) => new Address(a).toScVal();
 export const i128 = (n) => nativeToScVal(BigInt(n), { type: 'i128' });
+export const u32 = (n) => nativeToScVal(n, { type: 'u32' });
 export const u64 = (n) => nativeToScVal(BigInt(n), { type: 'u64' });
 export const bytes = (b) => xdr.ScVal.scvBytes(Buffer.from(b));
+
+const vec = (items) => xdr.ScVal.scvVec(items);
+/** A contract enum value such as `DataKey::Mandate(7)`. */
+export const variant = (name, ...args) => vec([xdr.ScVal.scvSymbol(name), ...args]);
+export const str = (s) => nativeToScVal(s, { type: 'string' });
+/** A contract struct: a map with its field names, sorted, as keys. */
+const struct = (fields) =>
+  xdr.ScVal.scvMap(
+    Object.keys(fields).sort().map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: fields[k] })),
+  );
+
+/**
+ * The allowance contract's `Terms`. Amounts are in whole tokens.
+ * tokens: [{ token, perPayment, perEpoch, total }]
+ * destinations: [{ destination, token, perEpoch }]
+ */
+export const terms = ({ tokens, destinations, epochSecs = 86_400, expiresAt, payeeLevel = 0 }) =>
+  struct({
+    tokens: vec(tokens.map((t) => struct({
+      token: addr(t.token), per_payment: i128(units(t.perPayment)), per_epoch: i128(units(t.perEpoch)), total: i128(units(t.total)),
+    }))),
+    destinations: vec(destinations.map((d) => struct({
+      destination: addr(d.destination), token: addr(d.token), per_epoch: i128(units(d.perEpoch)),
+    }))),
+    epoch_secs: u64(epochSecs),
+    expires_at: u64(expiresAt),
+    payee_level: u32(payeeLevel),
+  });
+
+/** The allowance contract's `SessionTerms`. `key` is the agent's Keypair; limits: [{ token, perEpoch }] */
+export const sessionTerms = ({ key, limits, expiresAt }) =>
+  struct({
+    session_key: bytes(key.rawPublicKey()),
+    limits: vec(limits.map((l) => struct({ token: addr(l.token), per_epoch: i128(units(l.perEpoch)) }))),
+    expires_at: u64(expiresAt),
+  });
+
+/** Arguments of `create_mandate`. */
+export const mandateArgs = (t, sessions) => [terms(t), vec(sessions.map(sessionTerms))];
+
+/** The simplest mandate: one agent key, one token, one payee, one daily cap. */
+export const simpleMandate = ({ token, payee, key, perDay, expiresAt, days = 30 }) =>
+  mandateArgs(
+    {
+      tokens: [{ token, perPayment: perDay, perEpoch: perDay, total: perDay * days }],
+      destinations: [{ destination: payee, token, perEpoch: perDay }],
+      expiresAt,
+    },
+    [{ key, limits: [{ token, perEpoch: perDay }], expiresAt }],
+  );
 
 async function waitFor(hashHex) {
   dbg(`waiting for ${hashHex.slice(0, 8)}`);
@@ -119,6 +170,17 @@ async function submitOpOnce(op, source, label = 'op') {
   return r;
 }
 
+/** Submit a classic (non-contract) operation. */
+export const sendClassic = (op, source) => rebuildIfLate(async () => {
+  const tx = new TransactionBuilder(await server.getAccount(source.publicKey()), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(op)
+    .setTimeout(60)
+    .build();
+  const r = await send(tx, source);
+  if (!r.ok) throw new Error(`operation failed: ${txUrl(r.hash)}`);
+  return r;
+});
+
 /** Upload a contract's Wasm (no-op on-chain if already uploaded). Returns its hash. */
 export async function uploadWasm(wasm, source) {
   const r = await submitOp(Operation.uploadContractWasm({ wasm }), source, 'upload');
@@ -152,27 +214,33 @@ export async function friendbot(publicKey) {
  * transaction on the public ledger. A failing call cannot be simulated, so the
  * footprint comes from `passingArgs` (the same call, with arguments that
  * succeed) plus `extraKeys`, the ledger entries only the failing call reads.
+ * Without `passingArgs`, `extraKeys` must be everything the call reads.
  * `source` must be the only address the call needs authorization from.
  */
 export const forceInvoke = (...a) => rebuildIfLate(() => forceInvokeOnce(...a));
-async function forceInvokeOnce(contractId, method, args, source, { passingArgs, extraKeys = [] }) {
+async function forceInvokeOnce(contractId, method, args, source, { passingArgs = null, extraKeys = [] }) {
   const build = async (op) =>
     new TransactionBuilder(await server.getAccount(source.publicKey()), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
       .addOperation(op)
       .setTimeout(60)
       .build();
   const contract = new Contract(contractId);
-  const sim = await server.simulateTransaction(await build(contract.call(method, ...passingArgs)));
-  if (rpc.Api.isSimulationError(sim)) throw new Error(`passingArgs did not pass: ${sim.error}`);
-  const good = sim.transactionData.build();
-  const { ro, rw } = keysOf(good);
-  const res = good.resources();
-  const data = new SorobanDataBuilder()
-    .setReadOnly(ro)
-    .setReadWrite(union(rw, extraKeys))
-    .setResources(res.instructions() * 2, res.diskReadBytes() * 2 + 1000, res.writeBytes() * 2 + 1000)
-    .setResourceFee(BigInt(good.resourceFee().toString()) * 3n)
-    .build();
+  const data = new SorobanDataBuilder();
+  if (passingArgs) {
+    const sim = await server.simulateTransaction(await build(contract.call(method, ...passingArgs)));
+    if (rpc.Api.isSimulationError(sim)) throw new Error(`passingArgs did not pass: ${sim.error}`);
+    const good = sim.transactionData.build();
+    const { ro, rw } = keysOf(good);
+    const res = good.resources();
+    data
+      .setReadOnly(without(ro, extraKeys))
+      .setReadWrite(union(rw, extraKeys))
+      .setResources(res.instructions() * 2, res.diskReadBytes() * 2 + 1000, res.writeBytes() * 2 + 1000)
+      .setResourceFee(BigInt(good.resourceFee().toString()) * 3n);
+  } else {
+    data.setReadOnly(extraKeys).setResources(20_000_000, 10_000, 0).setResourceFee(20_000_000n);
+  }
+  const sorobanData = data.build();
   const func = contract.call(method, ...args).body().invokeHostFunctionOp().hostFunction();
   const auth = [
     new xdr.SorobanAuthorizationEntry({
@@ -185,8 +253,8 @@ async function forceInvokeOnce(contractId, method, args, source, { passingArgs, 
   ];
   const tx = await build(Operation.invokeHostFunction({ func, auth }));
   const forced = TransactionBuilder.cloneFrom(tx, {
-    fee: (BigInt(BASE_FEE) + BigInt(data.resourceFee().toString())).toString(),
-    sorobanData: data,
+    fee: (BigInt(BASE_FEE) + BigInt(sorobanData.resourceFee().toString())).toString(),
+    sorobanData,
   }).build();
   return send(forced, source);
 }
@@ -200,6 +268,24 @@ export const persistentKey = (contractId, key) =>
       durability: xdr.ContractDataDurability.persistent(),
     }),
   );
+
+/** Ledger keys of a contract's instance and code. */
+export const contractKeys = (contractId, wasmHash) => [
+  new Contract(contractId).getFootprint(),
+  xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: wasmHash })),
+];
+
+/** The contract error a call hits in simulation, e.g. "Error(Contract, #7)", or null if it passes. */
+export async function simulatedError(contractId, method, args, source) {
+  try {
+    await read(contractId, method, args, source);
+    return null;
+  } catch (e) {
+    const m = /Error\(Contract, #\d+\)/.exec(String(e.message));
+    if (!m) throw e;
+    return m[0];
+  }
+}
 
 /** Read-only call via simulation. */
 export async function read(contractId, method, args, source) {
@@ -247,6 +333,11 @@ function union(a, b) {
   return [...seen.values()];
 }
 
+const without = (a, b) => {
+  const drop = new Set(b.map((k) => k.toXDR('base64')));
+  return a.filter((k) => !drop.has(k.toXDR('base64')));
+};
+
 // Footprint and resources from the last transfer that passed `__check_auth`.
 // A transfer the contract will reject cannot be simulated in enforcing mode,
 // so to put the rejection on-chain we reuse this footprint (same mandate and
@@ -261,7 +352,7 @@ let lastGood = null;
  * rejection is a failed transaction on the public ledger, not a local error.
  */
 export const agentTransfer = (o) => rebuildIfLate(() => agentTransferOnce(o));
-async function agentTransferOnce({ token, account, to, amount, session, relayer }) {
+async function agentTransferOnce({ token, account, to, amount, session, relayer, mandateId }) {
   const call = new Contract(token).call('transfer', addr(account), addr(to), i128(amount));
   const build = async (op) =>
     new TransactionBuilder(await server.getAccount(relayer.publicKey()), {
@@ -299,10 +390,16 @@ async function agentTransferOnce({ token, account, to, amount, session, relayer 
   const rec = keysOf(recSim.transactionData.build());
   const good = keysOf(lastGood);
   const res = lastGood.resources();
+  // The signing key's own entry, in case the last good transfer was signed by
+  // another key, and that of its mandate if the caller names it.
+  const own = [persistentKey(account, variant('Session', bytes(session.rawPublicKey())))];
+  if (mandateId != null) own.push(persistentKey(account, variant('Mandate', u64(mandateId))));
+  const rw = union(union(good.rw, rec.rw), own);
   const data = new SorobanDataBuilder()
-    .setReadOnly(union(good.ro, rec.ro))
-    .setReadWrite(union(good.rw, rec.rw))
-    .setResources(res.instructions() * 2, res.diskReadBytes() * 2, res.writeBytes() * 2)
+    .setReadOnly(without(union(good.ro, rec.ro), rw))
+    .setReadWrite(rw)
+    // Headroom: the last good transfer may have read other, smaller entries.
+    .setResources(res.instructions() * 2, res.diskReadBytes() * 2 + 1000, res.writeBytes() * 2 + 1000)
     .setResourceFee(BigInt(lastGood.resourceFee().toString()) * 3n)
     .build();
   const forced = TransactionBuilder.cloneFrom(tx, {
@@ -319,6 +416,8 @@ const ALLOWANCE_ERRORS = {
   1: 'NotVerified', 2: 'UnknownSessionKey', 3: 'MandateRevoked', 4: 'MandateExpired', 5: 'CapExceeded',
   6: 'DestinationNotAllowed', 7: 'TokenNotAllowed', 8: 'FunctionNotAllowed', 9: 'BadArgs',
   10: 'InvalidAmount', 11: 'InvalidMandate', 12: 'SessionKeyInUse', 13: 'UnknownMandate',
+  14: 'SessionKeyRevoked', 15: 'SessionKeyExpired', 16: 'PerPaymentCapExceeded', 17: 'DestinationCapExceeded',
+  18: 'SessionCapExceeded', 19: 'TotalCapExceeded', 20: 'PayeeNotVerified', 21: 'InvalidSessionKey',
 };
 
 export const REGISTRY_ERRORS = {

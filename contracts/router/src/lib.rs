@@ -8,8 +8,9 @@
 //!
 //! The router never pays an arbitrary address. The destination must be a
 //! contract running the OpenFi allowance code (its Wasm hash is checked
-//! on-chain) and must hold a live mandate for the router's token. Even the
-//! settlement authority cannot send the float to a wallet.
+//! on-chain) and must hold a live mandate for the router's token, whose owner
+//! is still verified in the Credential Registry. Even the settlement authority
+//! cannot send the float to a wallet.
 //!
 //! Prototype scope (unfunded): one token, a single settlement-authority key
 //! (production uses a threshold multisig). Payout lock/confirm/refund is
@@ -18,7 +19,7 @@
 
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
-    token, Address, BytesN, Env, Executable, String, Vec,
+    token, Address, BytesN, Env, Executable, String,
 };
 
 #[contracterror]
@@ -34,23 +35,21 @@ pub enum Error {
     UnknownMandate = 5,
     MandateRevoked = 6,
     MandateExpired = 7,
+    /// The mandate's owner is no longer verified.
+    NotVerified = 8,
 }
 
-/// The allowance account's mandate record, as `get_mandate` returns it. Field
-/// names and types match `allowance::Mandate`; a test checks the two decode
-/// alike.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Mandate {
-    pub session_key: BytesN<32>,
-    pub token: Address,
-    pub cap_per_epoch: i128,
-    pub epoch_secs: u64,
-    pub epoch_start: u64,
-    pub spent_this_epoch: i128,
-    pub expires_at: u64,
-    pub allowed_destinations: Vec<Address>,
-    pub revoked: bool,
+/// The allowance errors `check_fundable` answers with. Codes match
+/// `allowance::Error`; the tests run against the real allowance Wasm.
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum AllowanceError {
+    NotVerified = 1,
+    MandateRevoked = 3,
+    MandateExpired = 4,
+    TokenNotAllowed = 7,
+    UnknownMandate = 13,
 }
 
 /// The one allowance-account call the router makes. It is only made after
@@ -58,7 +57,7 @@ pub struct Mandate {
 #[allow(dead_code)]
 #[contractclient(name = "AllowanceClient")]
 pub trait Allowance {
-    fn get_mandate(env: Env, mandate_id: u64) -> Mandate;
+    fn check_fundable(env: Env, mandate_id: u64, token: Address) -> Result<(), AllowanceError>;
 }
 
 #[contracttype]
@@ -180,20 +179,15 @@ fn check_mandate_account(
     if destination.executable() != Some(Executable::Wasm(wasm)) {
         return Err(Error::NotAMandateAccount);
     }
-    let m = match AllowanceClient::new(env, destination).try_get_mandate(&mandate_id) {
-        Ok(Ok(m)) => m,
-        _ => return Err(Error::UnknownMandate),
-    };
-    if m.revoked {
-        return Err(Error::MandateRevoked);
+    match AllowanceClient::new(env, destination).try_check_fundable(&mandate_id, token) {
+        Ok(Ok(())) => Ok(()),
+        Err(Ok(AllowanceError::NotVerified)) => Err(Error::NotVerified),
+        Err(Ok(AllowanceError::MandateRevoked)) => Err(Error::MandateRevoked),
+        Err(Ok(AllowanceError::MandateExpired)) => Err(Error::MandateExpired),
+        Err(Ok(AllowanceError::UnknownMandate)) => Err(Error::UnknownMandate),
+        // Another token's mandate, or an answer that cannot be read.
+        _ => Err(Error::NotAMandateAccount),
     }
-    if env.ledger().timestamp() >= m.expires_at {
-        return Err(Error::MandateExpired);
-    }
-    if m.token != *token {
-        return Err(Error::NotAMandateAccount);
-    }
-    Ok(())
 }
 
 mod test;

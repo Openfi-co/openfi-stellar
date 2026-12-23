@@ -1,0 +1,158 @@
+{
+  "network": "testnet",
+  "accounts": {
+    "admin": "GAOJUTXXEJNNSPNYNBUL64IRRQGAPQMMMPUYPXXCG57RQYZSXKLERBQT",
+    "issuer": "GD2GTTM4QANXO3LUEYZWNKXEAJP4OZWHSU5DJWA4IRNVW4RUNJ432XYJ",
+    "owner": "GA6Y4VHA7SHY6VVNCHH6DNMRZG5NLL632QWMITJ6LBPQCH4GRTB665JV",
+    "unverified": "GC4HCN2SOCQEGPP6OBHBOJNBZPYZXZOD6WSZ3G7D35OFV6SE4MCYQM7W",
+    "payee": "GDLWCD4F5EKW3JR2LD6ONQLV3RQIUNAXNE342AOEDGG3HQIQLQTKJ6QS",
+    "supplier": "GBAUNDCO3FGPY3UPPAQ43EGZ6HMYYVJ5BDTZNEVTDGXDEZOSV2EQDBWS"
+  },
+  "registry": "CBWX5ASHY3ZDGWVIE2WX3KQ67N4RHN637N7DJRPLXUWJI64ZTSY5BYXC",
+  "allowance_account": "CA5NZJWHXZCO7T7Q4DXH3TWSXUKKIWXEQDPPQK7V5GVY6AV2LYBMPXLO",
+  "router": "CDQQQU2QDYJJ7NGW47L2QIHXDQOT7JOMYYGHIGTCEXKEQM27RKJWD2DK",
+  "tokens": {
+    "XLM": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "TUSD": "CCAQ4Q4NHMQMG4BHUI3VBMVPU2QWMSLSITXY45ZYNCVLPOATV2D5YJ6D"
+  },
+  "session_keys": {
+    "agent": "GDOXAGMWY5FF2RXM6P76AW33EG6EFA6VYNAQS5MOHGEB4A2YUM4WIEMK",
+    "helper": "GBT7HPRLSR5T5TTMQGGANZU24VH4GR3DMNA2STQ44ISUMRYF3JXO6U7H",
+    "brief": "GCVVXL2YDJ7TCMJA2INKYTSPOJEV2JHBHQKUOI6RYLT7PS4FXVUWV3PN"
+  },
+  "mandate_ids": {
+    "main": 0,
+    "brief": 1
+  },
+  "simulated": {
+    "settle_into_revoked_mandate": "Error(Contract, #6)",
+    "add_key_to_revoked_mandate": "Error(Contract, #3)"
+  },
+  "steps": [
+    {
+      "step": "register_issuer",
+      "status": "SUCCESS",
+      "tx": "29bd3ea9966394a28f0a380e576b7748fc50937b65ca972bcc854ffe997a648c"
+    },
+    {
+      "step": "record_credential",
+      "status": "SUCCESS",
+      "tx": "b82d8bb4ac561c26b298325dcebc3b91732594386cbe2332584878bc1b8c83c1"
+    },
+    {
+      "step": "create_mandate, unverified owner",
+      "status": "FAILED (rejected on-chain): Error(Contract, #1) NotVerified",
+      "tx": "ec43fa4d0838d315c478ea5d809987060ff9e776102bd0c5bb0f999f8c641500"
+    },
+    {
+      "step": "fund with 100 TUSD",
+      "status": "SUCCESS",
+      "tx": "d6a0c5fd0d1dcc67f92ccd297b057f40347351fb07f99980aea179b0b23c0566"
+    },
+    {
+      "step": "fund with 100 XLM",
+      "status": "SUCCESS",
+      "tx": "c0b3f0c8901cea8ed2c6037f1a09471c0a8cc735d875962e4513b94360459c8a"
+    },
+    {
+      "step": "create_mandate",
+      "status": "SUCCESS",
+      "tx": "597bc91cc8e795f8fa5a254598a659ef5a6b955d23cac0c57c587b6e0933e3eb"
+    },
+    {
+      "step": "create_mandate, second mandate, expires in 60 s",
+      "status": "SUCCESS",
+      "tx": "dfa836804b48cf05ed563eebf585bf839ddc2cb5c311010e2a62e2a88fe9ad3d"
+    },
+    {
+      "step": "second mandate pays 1 XLM before it expires",
+      "status": "SUCCESS",
+      "tx": "8fb6f4b7f2956b347221121a48811ebb8fdc1de87939be58c1f89e9adb3e9761"
+    },
+    {
+      "step": "agent pays payee 30 XLM",
+      "status": "SUCCESS",
+      "tx": "62147777a6d72fc91c102fed3d659dcc3c20ddbc2b69e5d02170be20269d4e72"
+    },
+    {
+      "step": "31 XLM in one payment (limit 30)",
+      "status": "FAILED (rejected on-chain): Error(Contract, #16) PerPaymentCapExceeded",
+      "tx": "76e8c4c4c337b314c39200dd5e396423fb6ffeee8273febd1669cd3e3392c1ac"
+    },
+    {
+      "step": "agent pays supplier 5 XLM",
+      "status": "SUCCESS",
+      "tx": "1ab3b85a5b00470b53166eaf5ff2e5720c7e7f7a1c2c2363103b178d562c4320"
+    },
+    {
+      "step": "supplier again, 1 XLM (its limit is 5 a day)",
+      "status": "FAILED (rejected on-chain): Error(Contract, #17) DestinationCapExceeded",
+      "tx": "8a22caa094c5ceaf4696edb34c3d198d2df6118ac22ba74980271bcaf1f634f0"
+    },
+    {
+      "step": "helper key pays payee 10 XLM",
+      "status": "SUCCESS",
+      "tx": "aa0620914232fd31cebc1e76c354891363478c57803770da353db1bfaca1d33d"
+    },
+    {
+      "step": "helper key again, 1 XLM (its limit is 10 a day)",
+      "status": "FAILED (rejected on-chain): Error(Contract, #18) SessionCapExceeded",
+      "tx": "019c29f11f581254fe1f466b98e4e7b652685b84065b9eb5a0beea62a17ca352"
+    },
+    {
+      "step": "agent pays payee 6 XLM (45 of 50 used today)",
+      "status": "FAILED (rejected on-chain): Error(Contract, #5) CapExceeded",
+      "tx": "7742cbd94ef411618cca8c76b8c4f7cea00700bc1dd29d39201e5ef72f3a652d"
+    },
+    {
+      "step": "agent pays payee 20 TUSD, counted separately",
+      "status": "SUCCESS",
+      "tx": "9ecca0311dbae2f97e388bae20ebc98502deea7f192d9a37bb23d847216711a6"
+    },
+    {
+      "step": "a payee that is not on the mandate",
+      "status": "FAILED (rejected on-chain): Error(Contract, #6) DestinationNotAllowed",
+      "tx": "ccf30a396fb08e7dcc4fd90ca43c22ddd9179834540b3be16cccf816d26457be"
+    },
+    {
+      "step": "second mandate, 1 XLM after it expired",
+      "status": "FAILED (rejected on-chain): Error(Contract, #4) MandateExpired",
+      "tx": "21c461d3a74c11d07cf2c440bc9ffdcde6f4155b09fe54174feab59439aee6bb"
+    },
+    {
+      "step": "fund the router with 50 XLM",
+      "status": "SUCCESS",
+      "tx": "b1f0d4966b319aeaf4ffffdfa3f0647eb2ec01d737feaba983992d61d22c148c"
+    },
+    {
+      "step": "settle 20 XLM",
+      "status": "SUCCESS",
+      "tx": "b05ccd2475bfc811622942c7211fc1ca5d138c40b93f90839b3d1d0e1072c0ad"
+    },
+    {
+      "step": "revoke_session_key (helper)",
+      "status": "SUCCESS",
+      "tx": "a0e4cc707f21a7b071b3e2ce71d6bc56987fa867bddbc2cd65959a125332f75f"
+    },
+    {
+      "step": "helper key, 1 XLM",
+      "status": "FAILED (rejected on-chain): Error(Contract, #14) SessionKeyRevoked",
+      "tx": "b20739e135a59c9eb96b4960408f39ef5eaa8f92ae29d489ebd08f3295f5c72b"
+    },
+    {
+      "step": "agent key still works: 5 XLM",
+      "status": "SUCCESS",
+      "tx": "a3bb21873ab11b0eef1a512886858dc97f510758608575feb0997ddd767d704f"
+    },
+    {
+      "step": "revoke_mandate",
+      "status": "SUCCESS",
+      "tx": "106526c381d9c25d1841c1c307d827b2de57fd13c61f604577faa452108dbddc"
+    },
+    {
+      "step": "agent key, 1 XLM",
+      "status": "FAILED (rejected on-chain): Error(Contract, #3) MandateRevoked",
+      "tx": "9fcd54d80895d82752f876d2860ee67843eea358ea43b1cbe1a5321f87fe40c4"
+    }
+  ]
+}

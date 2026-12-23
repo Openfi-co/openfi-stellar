@@ -8,9 +8,9 @@
 //      BANK_API_BASE and ROUTER_CONTRACT, and settle-server.js running.
 //      PAUSE=1 waits for Enter after the mandate is created.
 import { createInterface } from 'node:readline/promises';
-import { Keypair, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { Keypair, nativeToScVal } from '@stellar/stellar-sdk';
 import {
-  addr, agentTransfer, bytes, contractError, contractUrl, i128, invoke, kp, read, txUrl, u64, units,
+  addr, agentTransfer, contractError, contractUrl, invoke, kp, read, simpleMandate, txUrl, u64, units,
 } from './lib.js';
 import { debitLinked, describeDebit, linkBank, maskedAccount } from './start-debit.js';
 
@@ -42,14 +42,9 @@ const link = process.env.BANK_DEBIT ? await linkBank({ base: need('BANK_API_BASE
 if (link) console.log(`\nBank account linked (sandbox, simulated bank)\n  ${maskedAccount(link)}`);
 
 // 1. Owner creates a $50/day mandate for the agent.
-const created = await invoke(ACCOUNT, 'create_mandate', [
-  bytes(agent.rawPublicKey()),
-  addr(TOKEN),
-  i128(units(50)),
-  u64(DAY),
-  u64(Math.floor(Date.now() / 1000) + 30 * DAY),
-  xdr.ScVal.scvVec([addr(PAYEE)]),
-], owner);
+const created = await invoke(ACCOUNT, 'create_mandate', simpleMandate({
+  token: TOKEN, payee: PAYEE, key: agent, perDay: 50, expiresAt: Math.floor(Date.now() / 1000) + 30 * DAY,
+}), owner);
 const mandateId = created.returnValue;
 await log(`Mandate created: $50/day cap, 30-day expiry${link ? `\n  funding source: ${maskedAccount(link)}` : ''}`, created);
 
@@ -75,16 +70,17 @@ if (process.env.PAUSE) {
   rl.close();
 }
 
+const left = async () => Number((await read(ACCOUNT, 'remaining', [u64(mandateId), addr(TOKEN)], relayer)).epoch) / 1e7;
 const pay = (amount) =>
   agentTransfer({ token: TOKEN, account: ACCOUNT, to: PAYEE, amount: units(amount), session: agent, relayer });
 
 // 2. $30: within cap.
 await log('$30 transfer signed by the agent session key', await pay(30));
-console.log(`  remaining today: $${Number(await read(ACCOUNT, 'remaining', [u64(mandateId)], relayer)) / 1e7}`);
+console.log(`  remaining today: $${await left()}`);
 
 // 3. Another $30: exceeds the $50/day cap.
 await log('Second $30 transfer (would total $60 > $50 cap)', await pay(30));
-console.log(`  remaining today: $${Number(await read(ACCOUNT, 'remaining', [u64(mandateId)], relayer)) / 1e7} (unchanged)`);
+console.log(`  remaining today: $${await left()} (unchanged)`);
 
 // 4. Owner revokes the mandate.
 await log('Mandate revoked by owner', await invoke(ACCOUNT, 'revoke_mandate', [u64(mandateId)], owner));

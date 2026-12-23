@@ -17,4 +17,7 @@ node_modules
 .settle-server.log
 .tunnel.log
 .sidecar.log
-.registry-run.json
+.*-run.json
+
+# Test host snapshots: regenerated, and different, on every run
+test_snapshots

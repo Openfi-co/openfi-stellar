@@ -1,0 +1,69 @@
+{
+  "network": "testnet",
+  "registry": "CARYG5CNPKOWXS6EWU622NVZKERIAIZJEMG6CY5KJAKQ7U3OBRDH6RHS",
+  "allowance_account": "CCJSMR3PFFG5T3RGMGUSXV2ZP3OYNTEKKDX5CQY272AXLCQNACH2S6ZT",
+  "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "accounts": {
+    "admin": "GDGUN65ZSZWGDDT7PI74AGEABYMH3BBHGKL7LU7HKMWMSIPXYR2TYQS7",
+    "issuer": "GDN3PEHCFRC3MSKGNABJOXIASA3HYTCN35Y52CQMAR2EYS7QS4TQPYCG",
+    "owner": "GBO3CQK6PFCORUVCMR32QMAM7ZXX2SVJS3IRD5TYU76H772FD3PL6E5O",
+    "payee": "GCIAMLGABQEI6SB2AV4VWNTSGEQPCGD7GMFP6ONEJ355U4FLEA55DAUN"
+  },
+  "second_wallet": "GBMUCMUZRHJLX3BRY5JPEVDUIIAUZYQ4EZMNPR3V7JR76OVZBVH4SRQC",
+  "agent_session_key": "GADNXFVHHVQY7X3SPH2WMX4DINGKBZIVVJONISVMSW2NWP5ATOY2U7ON",
+  "mandate_id": 0,
+  "credential": {
+    "jti": "urn:uuid:6eb8db03-0b19-410f-942f-e471c619c79e",
+    "sha256": "055f9726e223bef40e32a4cae6aec911f33cf1c3e5c6bf08d3a137bf5deba57e",
+    "level": "bank_verified",
+    "nullifier": "33d28945445a056c189e7c37453706af1d4496127d9f5f3370ca5c2af674917c",
+    "expires_at": 1829564180,
+    "vc_jwt": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImRpZDpwa2g6c3RlbGxhcjp0ZXN0bmV0OkdETjNQRUhDRlJDM01TS0dOQUJKT1hJQVNBM0hZVENOMzVZNTJDUU1BUjJFWVM3UVM0VFFQWUNHI2tleS0xIn0.eyJpc3MiOiJkaWQ6cGtoOnN0ZWxsYXI6dGVzdG5ldDpHRE4zUEVIQ0ZSQzNNU0tHTkFCSk9YSUFTQTNIWVRDTjM1WTUyQ1FNQVIyRVlTN1FTNFRRUFlDRyIsInN1YiI6ImRpZDpwa2g6c3RlbGxhcjp0ZXN0bmV0OkdCTzNDUUs2UEZDT1JVVkNNUjMyUU1BTTdaWFgyU1ZKUzNJUkQ1VFlVNzZINzcyRkQzUEw2RTVPIiwiaWF0IjoxNzk4MDI4MTgwLCJuYmYiOjE3OTgwMjgxODAsImV4cCI6MTgyOTU2NDE4MCwianRpIjoidXJuOnV1aWQ6NmViOGRiMDMtMGIxOS00MTBmLTk0MmYtZTQ3MWM2MTljNzllIiwidmMiOnsiQGNvbnRleHQiOlsiaHR0cHM6Ly93d3cudzMub3JnLzIwMTgvY3JlZGVudGlhbHMvdjEiXSwidHlwZSI6WyJWZXJpZmlhYmxlQ3JlZGVudGlhbCIsIk9wZW5GaVZlcmlmaWVkQWNjb3VudENyZWRlbnRpYWwiXSwiY3JlZGVudGlhbFN1YmplY3QiOnsiaWQiOiJkaWQ6cGtoOnN0ZWxsYXI6dGVzdG5ldDpHQk8zQ1FLNlBGQ09SVVZDTVIzMlFNQU03WlhYMlNWSlMzSVJENVRZVTc2SDc3MkZEM1BMNkU1TyIsImxldmVsIjoiYmFua192ZXJpZmllZCIsImJhbmtBY2NvdW50VmVyaWZpZWQiOnRydWUsIndhbGxldEJpbmRpbmciOnsibWV0aG9kIjoiU0VQLTEwIiwiaG9tZURvbWFpbiI6Im9wZW5maS5jbyIsImNoYWxsZW5nZVNoYTI1NiI6Ijg1MDI3MmNmYjg2MGJjOTI5YTUyNDMyNDUxOGQ2ODI1NzJlMGQ2OWFjMGZkNTE1ZjdlYjBlYzM2MThkNzdkOWYifX19fQ.89PPKbseSKMNV5GHHPgXGu94nXJM5AEFZCJwP-sJgbndeGBu1FXvSHCsLHC6UBaL7Is-5ktZ1dhne_Woi21GDA"
+  },
+  "steps": [
+    {
+      "step": "register_issuer",
+      "status": "SUCCESS",
+      "tx": "721716ee974d6f76e60cacf012aae7fbd2cc5a75c86b313e5e411d1b0d81310c"
+    },
+    {
+      "step": "record_credential",
+      "status": "SUCCESS",
+      "tx": "4b2218c9bd68f85fb16786d956549956de061b4bada391f48aae89a402319aaa"
+    },
+    {
+      "step": "fund account (100 XLM)",
+      "status": "SUCCESS",
+      "tx": "2376577ec9ee323082888ed69fab8311e5e889450ab1dc2f1bd16f8103867561"
+    },
+    {
+      "step": "create_mandate (20 XLM/day, 30 days)",
+      "status": "SUCCESS",
+      "tx": "3da2d5e157ebf32348ea601e06f24551219b4636b35de95cc4142a95af8f9232"
+    },
+    {
+      "step": "agent transfer, credential valid",
+      "status": "SUCCESS",
+      "tx": "57e644ff599b8b24438e1dd5f06f119da533b567a4a605ac3523f6cd5fb71229"
+    },
+    {
+      "step": "revoke",
+      "status": "SUCCESS",
+      "tx": "c631675e57724cd5f3f2b729d25463d2d85d0636844d44dda2447d48e02a2d38"
+    },
+    {
+      "step": "agent transfer, credential revoked",
+      "status": "FAILED (rejected on-chain): Error(Contract, #1) NotVerified",
+      "tx": "d15a2f1d0dbc6892dba51a0327763b737dbcd9b026d0c154bfd6ef706ecfb633"
+    },
+    {
+      "step": "record_credential, second wallet, same person",
+      "status": "FAILED (rejected on-chain): Error(Contract, #10) DuplicateIdentity",
+      "tx": "984fdb1c9d3a54a271f6eb23607e5d4e4b2d81708c18aa50b5e6424e21684c00"
+    }
+  ],
+  "simulated": {
+    "create_mandate_after_revoke": "Error(Contract, #1)",
+    "reanchor_revoked_hash": "Error(Contract, #7)"
+  }
+}

@@ -17,3 +17,4 @@ node_modules
 .settle-server.log
 .tunnel.log
 .sidecar.log
+.registry-run.json

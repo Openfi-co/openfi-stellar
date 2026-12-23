@@ -1,4 +1,5 @@
 // Shared helpers for the OpenFi Stellar demo scripts.
+import { randomBytes } from 'node:crypto';
 import {
   Address,
   BASE_FEE,
@@ -99,20 +100,106 @@ async function rebuildIfLate(fn) {
 }
 
 /** Standard invoke: simulate, assemble, sign with `source`, submit. */
-export const invoke = (...a) => rebuildIfLate(() => invokeOnce(...a));
-async function invokeOnce(contractId, method, args, source) {
+export const invoke = (contractId, method, args, source) =>
+  submitOp(new Contract(contractId).call(method, ...args), source, method);
+
+/** Simulate, assemble, sign with `source` and submit any Soroban operation. */
+export const submitOp = (...a) => rebuildIfLate(() => submitOpOnce(...a));
+async function submitOpOnce(op, source, label = 'op') {
   const account = await server.getAccount(source.publicKey());
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-    .addOperation(new Contract(contractId).call(method, ...args))
+    .addOperation(op)
     .setTimeout(60)
     .build();
-  dbg(`${method}: preparing`);
+  dbg(`${label}: preparing`);
   const prepared = await server.prepareTransaction(tx);
-  dbg(`${method}: submitting`);
+  dbg(`${label}: submitting`);
   const r = await send(prepared, source);
-  if (!r.ok) throw new Error(`${method} failed on-chain: ${txUrl(r.hash)}`);
+  if (!r.ok) throw new Error(`${label} failed on-chain: ${txUrl(r.hash)}`);
   return r;
 }
+
+/** Upload a contract's Wasm (no-op on-chain if already uploaded). Returns its hash. */
+export async function uploadWasm(wasm, source) {
+  const r = await submitOp(Operation.uploadContractWasm({ wasm }), source, 'upload');
+  return { ...r, wasmHash: Buffer.from(r.returnValue) };
+}
+
+/** Create a contract instance from uploaded Wasm, running its constructor. */
+export async function deploy(wasmHash, constructorArgs, source) {
+  const op = Operation.createCustomContract({
+    address: new Address(source.publicKey()),
+    wasmHash,
+    constructorArgs,
+    salt: randomBytes(32),
+  });
+  const r = await submitOp(op, source, 'deploy');
+  return { ...r, contractId: r.returnValue };
+}
+
+/** Create and fund a testnet account through Friendbot. */
+export async function friendbot(publicKey) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`https://friendbot.stellar.org/?addr=${publicKey}`);
+    if (res.ok) return;
+    if (attempt >= 4) throw new Error(`friendbot ${res.status} for ${publicKey}`);
+    await new Promise((r) => setTimeout(r, 3000 * attempt));
+  }
+}
+
+/**
+ * Submit a call the contract will reject, so the rejection is a failed
+ * transaction on the public ledger. A failing call cannot be simulated, so the
+ * footprint comes from `passingArgs` (the same call, with arguments that
+ * succeed) plus `extraKeys`, the ledger entries only the failing call reads.
+ * `source` must be the only address the call needs authorization from.
+ */
+export const forceInvoke = (...a) => rebuildIfLate(() => forceInvokeOnce(...a));
+async function forceInvokeOnce(contractId, method, args, source, { passingArgs, extraKeys = [] }) {
+  const build = async (op) =>
+    new TransactionBuilder(await server.getAccount(source.publicKey()), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+      .addOperation(op)
+      .setTimeout(60)
+      .build();
+  const contract = new Contract(contractId);
+  const sim = await server.simulateTransaction(await build(contract.call(method, ...passingArgs)));
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`passingArgs did not pass: ${sim.error}`);
+  const good = sim.transactionData.build();
+  const { ro, rw } = keysOf(good);
+  const res = good.resources();
+  const data = new SorobanDataBuilder()
+    .setReadOnly(ro)
+    .setReadWrite(union(rw, extraKeys))
+    .setResources(res.instructions() * 2, res.diskReadBytes() * 2 + 1000, res.writeBytes() * 2 + 1000)
+    .setResourceFee(BigInt(good.resourceFee().toString()) * 3n)
+    .build();
+  const func = contract.call(method, ...args).body().invokeHostFunctionOp().hostFunction();
+  const auth = [
+    new xdr.SorobanAuthorizationEntry({
+      credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+      rootInvocation: new xdr.SorobanAuthorizedInvocation({
+        function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(func.invokeContract()),
+        subInvocations: [],
+      }),
+    }),
+  ];
+  const tx = await build(Operation.invokeHostFunction({ func, auth }));
+  const forced = TransactionBuilder.cloneFrom(tx, {
+    fee: (BigInt(BASE_FEE) + BigInt(data.resourceFee().toString())).toString(),
+    sorobanData: data,
+  }).build();
+  return send(forced, source);
+}
+
+/** Ledger key of a contract's persistent storage entry. */
+export const persistentKey = (contractId, key) =>
+  xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Address(contractId).toScAddress(),
+      key,
+      durability: xdr.ContractDataDurability.persistent(),
+    }),
+  );
 
 /** Read-only call via simulation. */
 export async function read(contractId, method, args, source) {
@@ -234,14 +321,20 @@ const ALLOWANCE_ERRORS = {
   10: 'InvalidAmount', 11: 'InvalidMandate', 12: 'SessionKeyInUse', 13: 'UnknownMandate',
 };
 
-/** The allowance contract error recorded in a failed transaction, e.g. "Error(Contract, #5) CapExceeded". */
-export async function contractError(hashHex) {
+export const REGISTRY_ERRORS = {
+  1: 'IssuerNotRegistered', 2: 'IssuerAlreadyRegistered', 3: 'InvalidExpiry', 4: 'UnknownCredential',
+  5: 'CredentialMismatch', 6: 'AlreadyRevoked', 7: 'HashRevoked', 8: 'NotAuthorized',
+  9: 'InvalidLevel', 10: 'DuplicateIdentity',
+};
+
+/** The contract error recorded in a failed transaction, e.g. "Error(Contract, #5) CapExceeded". */
+export async function contractError(hashHex, names = ALLOWANCE_ERRORS) {
   const r = await server.getTransaction(hashHex);
   for (const e of r.diagnosticEventsXdr ?? []) {
     for (const t of e.event().body().v0().topics()) {
       if (t.switch().name === 'scvError' && t.error().switch().name === 'sceContract') {
         const code = t.error().contractCode();
-        return `Error(Contract, #${code}) ${ALLOWANCE_ERRORS[code] ?? ''}`.trim();
+        return `Error(Contract, #${code}) ${names[code] ?? ''}`.trim();
       }
     }
   }

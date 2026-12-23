@@ -39,8 +39,17 @@ fn setup() -> Setup {
     env.mock_all_auths();
     StellarAssetClient::new(&env, &token_id).mint(&router_id, &(1_000 * USDC));
     let owner = Address::generate(&env);
-    let account = allowance::Client::new(&env, &env.register(allowance::WASM, (owner.clone(), issuer)));
-    account.set_verified(&owner, &true);
+    let registry = registry::CredentialRegistryClient::new(
+        &env,
+        &env.register(registry::CredentialRegistry, (Address::generate(&env),)),
+    );
+    let cred_issuer = Address::generate(&env);
+    registry.register_issuer(&cred_issuer);
+    registry.record_credential(&cred_issuer, &owner, &BytesN::random(&env), &1, &(1_000_000 + 365 * DAY), &BytesN::random(&env));
+    let account = allowance::Client::new(
+        &env,
+        &env.register(allowance::WASM, (owner.clone(), registry.address.clone())),
+    );
     let mandate_id = new_mandate(&env, &account, &token_id);
     env.set_auths(&[]);
     Setup {

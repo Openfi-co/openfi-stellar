@@ -7,6 +7,7 @@ use soroban_sdk::{
     testutils::{Address as _, BytesN as _, Ledger},
     vec, IntoVal,
 };
+use registry::{CredentialRegistry, CredentialRegistryClient};
 
 const USDC: i128 = 10_000_000; // 7 decimals
 const DAY: u64 = 86_400;
@@ -20,6 +21,25 @@ struct Setup {
     payee: Address,
     agent: SigningKey,
     mandate_id: u64,
+    registry: CredentialRegistryClient<'static>,
+    issuer: Address,
+    owner: Address,
+    cred: BytesN<32>,
+}
+
+/// A Credential Registry with one issuer that has verified `owner`.
+fn verified_registry(
+    env: &Env,
+    owner: &Address,
+) -> (CredentialRegistryClient<'static>, Address, BytesN<32>) {
+    let admin = Address::generate(env);
+    let issuer = Address::generate(env);
+    let id = env.register(CredentialRegistry, (admin,));
+    let reg = CredentialRegistryClient::new(env, &id);
+    reg.register_issuer(&issuer);
+    let cred = BytesN::random(env);
+    reg.record_credential(&issuer, owner, &cred, &1, &(T0 + 365 * DAY), &BytesN::random(env));
+    (reg, issuer, cred)
 }
 
 /// $50/day mandate, 30-day expiry, one allowed payee.
@@ -29,8 +49,8 @@ fn setup() -> Setup {
     env.ledger().set_timestamp(T0);
 
     let owner = Address::generate(&env);
-    let issuer = Address::generate(&env);
-    let account = env.register(AllowanceAccount, (owner.clone(), issuer.clone()));
+    let (registry, issuer, cred) = verified_registry(&env, &owner);
+    let account = env.register(AllowanceAccount, (owner.clone(), registry.address.clone()));
     let client = AllowanceAccountClient::new(&env, &account);
     let token = env
         .register_stellar_asset_contract_v2(Address::generate(&env))
@@ -38,7 +58,6 @@ fn setup() -> Setup {
     let payee = Address::generate(&env);
     let agent = SigningKey::from_bytes(&[7u8; 32]);
 
-    client.set_verified(&owner, &true);
     let mandate_id = client.create_mandate(
         &BytesN::from_array(&env, agent.verifying_key().as_bytes()),
         &token,
@@ -48,7 +67,19 @@ fn setup() -> Setup {
         &vec![&env, payee.clone()],
     );
 
-    Setup { env, account, client, token, payee, agent, mandate_id }
+    Setup {
+        env,
+        account,
+        client,
+        token,
+        payee,
+        agent,
+        mandate_id,
+        registry,
+        issuer,
+        owner,
+        cred,
+    }
 }
 
 impl Setup {
@@ -140,8 +171,8 @@ fn unverified_owner_cannot_create_mandate() {
     let s = setup();
     let env = &s.env;
     let fresh_owner = Address::generate(env);
-    let issuer = Address::generate(env);
-    let acct = env.register(AllowanceAccount, (fresh_owner, issuer));
+    // Same Registry, but nobody recorded a credential for this owner.
+    let acct = env.register(AllowanceAccount, (fresh_owner, s.registry.address.clone()));
     let c = AllowanceAccountClient::new(env, &acct);
     let res = c.try_create_mandate(
         &BytesN::random(env),
@@ -152,4 +183,44 @@ fn unverified_owner_cannot_create_mandate() {
         &vec![env, s.payee.clone()],
     );
     assert_eq!(res, Err(Ok(Error::NotVerified)));
+}
+
+#[test]
+fn revoked_credential_blocks_the_mandate() {
+    let s = setup();
+    assert_eq!(s.pay(&s.agent, &s.payee, USDC), Ok(()));
+
+    s.registry.revoke(&s.issuer, &s.owner, &s.cred);
+    assert_eq!(s.pay(&s.agent, &s.payee, USDC), Err(Error::NotVerified));
+    assert_eq!(s.client.remaining(&s.mandate_id), 0);
+    let res = s.client.try_create_mandate(
+        &BytesN::random(&s.env),
+        &s.token,
+        &(50 * USDC),
+        &DAY,
+        &(T0 + DAY),
+        &vec![&s.env, s.payee.clone()],
+    );
+    assert_eq!(res, Err(Ok(Error::NotVerified)));
+
+    // A newly issued credential lets the existing mandate spend again.
+    s.registry
+        .record_credential(&s.issuer, &s.owner, &BytesN::random(&s.env), &1, &(T0 + 365 * DAY), &BytesN::random(&s.env));
+    assert_eq!(s.pay(&s.agent, &s.payee, USDC), Ok(()));
+}
+
+#[test]
+fn expired_credential_blocks_the_mandate() {
+    let s = setup();
+    s.registry
+        .record_credential(&s.issuer, &s.owner, &BytesN::random(&s.env), &1, &(T0 + DAY), &BytesN::random(&s.env));
+    s.env.ledger().set_timestamp(T0 + DAY);
+    assert_eq!(s.pay(&s.agent, &s.payee, USDC), Err(Error::NotVerified));
+}
+
+#[test]
+fn removed_issuer_blocks_the_mandate() {
+    let s = setup();
+    s.registry.remove_issuer(&s.issuer);
+    assert_eq!(s.pay(&s.agent, &s.payee, USDC), Err(Error::NotVerified));
 }

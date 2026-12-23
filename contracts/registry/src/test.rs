@@ -50,7 +50,7 @@ fn recorded_credential_verifies_until_expiry() {
     let subject = Address::generate(&s.env);
     let h = hash(&s.env);
     let exp = now(&s) + 30 * DAY;
-    s.reg.record_credential(&s.issuer, &subject, &h, &exp);
+    s.reg.record_credential(&s.issuer, &subject, &h, &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env));
     assert!(s.reg.is_verified(&subject));
 
     let c = s.reg.get_credential(&subject).unwrap();
@@ -73,7 +73,7 @@ fn only_registered_issuers_can_record() {
     let subject = Address::generate(&s.env);
     let r = s
         .reg
-        .try_record_credential(&stranger, &subject, &hash(&s.env), &(now(&s) + DAY));
+        .try_record_credential(&stranger, &subject, &hash(&s.env), &LEVEL_BANK_VERIFIED, &(now(&s) + DAY), &hash(&s.env));
     assert_eq!(r, Err(Ok(Error::IssuerNotRegistered)));
     assert!(!s.reg.is_verified(&subject));
 }
@@ -84,19 +84,20 @@ fn record_requires_the_issuers_signature() {
     let subject = Address::generate(&s.env);
     let h = hash(&s.env);
     let exp = now(&s) + DAY;
+    let n = hash(&s.env);
     // Only the subject signs: not enough.
     s.env.mock_auths(&[MockAuth {
         address: &subject,
         invoke: &MockAuthInvoke {
             contract: &s.reg.address,
             fn_name: "record_credential",
-            args: (s.issuer.clone(), subject.clone(), h.clone(), exp).into_val(&s.env),
+            args: (s.issuer.clone(), subject.clone(), h.clone(), LEVEL_BANK_VERIFIED, exp, n.clone()).into_val(&s.env),
             sub_invokes: &[],
         },
     }]);
     assert!(s
         .reg
-        .try_record_credential(&s.issuer, &subject, &h, &exp)
+        .try_record_credential(&s.issuer, &subject, &h, &LEVEL_BANK_VERIFIED, &exp, &n)
         .is_err());
     assert!(!s.reg.is_verified(&subject));
 }
@@ -107,7 +108,7 @@ fn rejects_expiry_in_the_past() {
     let subject = Address::generate(&s.env);
     let r = s
         .reg
-        .try_record_credential(&s.issuer, &subject, &hash(&s.env), &now(&s));
+        .try_record_credential(&s.issuer, &subject, &hash(&s.env), &LEVEL_BANK_VERIFIED, &now(&s), &hash(&s.env));
     assert_eq!(r, Err(Ok(Error::InvalidExpiry)));
 }
 
@@ -117,7 +118,7 @@ fn revoked_credential_stops_verifying_and_its_hash_is_burned() {
     let subject = Address::generate(&s.env);
     let h = hash(&s.env);
     let exp = now(&s) + 30 * DAY;
-    s.reg.record_credential(&s.issuer, &subject, &h, &exp);
+    s.reg.record_credential(&s.issuer, &subject, &h, &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env));
     s.reg.revoke(&s.issuer, &subject, &h);
 
     assert!(!s.reg.is_verified(&subject));
@@ -130,16 +131,16 @@ fn revoked_credential_stops_verifying_and_its_hash_is_burned() {
     // The same hash can never be anchored again, for anyone.
     let other = Address::generate(&s.env);
     assert_eq!(
-        s.reg.try_record_credential(&s.issuer, &subject, &h, &exp),
+        s.reg.try_record_credential(&s.issuer, &subject, &h, &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env)),
         Err(Ok(Error::HashRevoked))
     );
     assert_eq!(
-        s.reg.try_record_credential(&s.issuer, &other, &h, &exp),
+        s.reg.try_record_credential(&s.issuer, &other, &h, &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env)),
         Err(Ok(Error::HashRevoked))
     );
     // A freshly issued credential restores the subject.
     s.reg
-        .record_credential(&s.issuer, &subject, &hash(&s.env), &exp);
+        .record_credential(&s.issuer, &subject, &hash(&s.env), &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env));
     assert!(s.reg.is_verified(&subject));
 }
 
@@ -150,8 +151,8 @@ fn stale_revoke_cannot_hit_a_newer_credential() {
     let old = hash(&s.env);
     let new = hash(&s.env);
     let exp = now(&s) + DAY;
-    s.reg.record_credential(&s.issuer, &subject, &old, &exp);
-    s.reg.record_credential(&s.issuer, &subject, &new, &exp);
+    s.reg.record_credential(&s.issuer, &subject, &old, &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env));
+    s.reg.record_credential(&s.issuer, &subject, &new, &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env));
     assert_eq!(
         s.reg.try_revoke(&s.issuer, &subject, &old),
         Err(Ok(Error::CredentialMismatch))
@@ -167,7 +168,7 @@ fn only_the_recording_issuer_or_admin_can_revoke() {
     let subject = Address::generate(&s.env);
     let h = hash(&s.env);
     s.reg
-        .record_credential(&s.issuer, &subject, &h, &(now(&s) + DAY));
+        .record_credential(&s.issuer, &subject, &h, &LEVEL_BANK_VERIFIED, &(now(&s) + DAY), &hash(&s.env));
 
     assert_eq!(
         s.reg.try_revoke(&other_issuer, &subject, &h),
@@ -199,8 +200,8 @@ fn removing_an_issuer_invalidates_what_it_issued() {
     let a = Address::generate(&s.env);
     let b = Address::generate(&s.env);
     let exp = now(&s) + DAY;
-    s.reg.record_credential(&s.issuer, &a, &hash(&s.env), &exp);
-    s.reg.record_credential(&s.issuer, &b, &hash(&s.env), &exp);
+    s.reg.record_credential(&s.issuer, &a, &hash(&s.env), &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env));
+    s.reg.record_credential(&s.issuer, &b, &hash(&s.env), &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env));
 
     s.reg.remove_issuer(&s.issuer);
     assert!(!s.reg.is_issuer(&s.issuer));
@@ -208,7 +209,7 @@ fn removing_an_issuer_invalidates_what_it_issued() {
     assert!(!s.reg.is_verified(&b));
     assert_eq!(
         s.reg
-            .try_record_credential(&s.issuer, &a, &hash(&s.env), &exp),
+            .try_record_credential(&s.issuer, &a, &hash(&s.env), &LEVEL_BANK_VERIFIED, &exp, &hash(&s.env)),
         Err(Ok(Error::IssuerNotRegistered))
     );
     assert_eq!(
@@ -263,8 +264,104 @@ fn emits_recorded_and_revoked_events() {
     let subject = Address::generate(&s.env);
     let h = hash(&s.env);
     s.reg
-        .record_credential(&s.issuer, &subject, &h, &(now(&s) + DAY));
+        .record_credential(&s.issuer, &subject, &h, &LEVEL_BANK_VERIFIED, &(now(&s) + DAY), &hash(&s.env));
     assert_eq!(s.env.events().all().events().len(), 1);
     s.reg.revoke(&s.issuer, &subject, &h);
     assert_eq!(s.env.events().all().events().len(), 1);
+}
+
+#[test]
+fn one_wallet_per_person_even_after_revocation() {
+    let s = setup();
+    let first = Address::generate(&s.env);
+    let second = Address::generate(&s.env);
+    let person = hash(&s.env);
+    let exp = now(&s) + DAY;
+    let h = hash(&s.env);
+    assert_eq!(s.reg.nullifier_owner(&person), None);
+    s.reg
+        .record_credential(&s.issuer, &first, &h, &LEVEL_BANK_VERIFIED, &exp, &person);
+    assert_eq!(s.reg.nullifier_owner(&person), Some(first.clone()));
+
+    let again = || {
+        s.reg.try_record_credential(
+            &s.issuer,
+            &second,
+            &hash(&s.env),
+            &LEVEL_BANK_VERIFIED,
+            &(now(&s) + DAY),
+            &person,
+        )
+    };
+    assert_eq!(again(), Err(Ok(Error::DuplicateIdentity)));
+    s.reg.revoke(&s.issuer, &first, &h);
+    assert_eq!(again(), Err(Ok(Error::DuplicateIdentity)));
+    s.env.ledger().with_mut(|l| l.timestamp = exp + 1);
+    assert_eq!(again(), Err(Ok(Error::DuplicateIdentity)));
+    // Nor through another issuer.
+    let other_issuer = Address::generate(&s.env);
+    s.reg.register_issuer(&other_issuer);
+    assert_eq!(
+        s.reg.try_record_credential(
+            &other_issuer,
+            &second,
+            &hash(&s.env),
+            &LEVEL_BANK_VERIFIED,
+            &(now(&s) + DAY),
+            &person
+        ),
+        Err(Ok(Error::DuplicateIdentity))
+    );
+    assert!(!s.reg.is_verified(&second));
+    assert_eq!(s.reg.get_credential(&second), None);
+}
+
+#[test]
+fn the_same_wallet_can_renew_with_its_nullifier() {
+    let s = setup();
+    let subject = Address::generate(&s.env);
+    let person = hash(&s.env);
+    for days in [1, 30] {
+        s.reg.record_credential(
+            &s.issuer,
+            &subject,
+            &hash(&s.env),
+            &LEVEL_BANK_VERIFIED,
+            &(now(&s) + days * DAY),
+            &person,
+        );
+    }
+    s.env.ledger().with_mut(|l| l.timestamp += 10 * DAY);
+    assert!(s.reg.is_verified(&subject));
+}
+
+#[test]
+fn levels_are_enforced() {
+    let s = setup();
+    let subject = Address::generate(&s.env);
+    let exp = now(&s) + DAY;
+    assert_eq!(
+        s.reg
+            .try_record_credential(&s.issuer, &subject, &hash(&s.env), &2, &exp, &hash(&s.env)),
+        Err(Ok(Error::InvalidLevel))
+    );
+    // A credential below bank-verified does not count as verified.
+    s.reg
+        .record_credential(&s.issuer, &subject, &hash(&s.env), &LEVEL_NONE, &exp, &hash(&s.env));
+    assert!(!s.reg.is_verified(&subject));
+    assert!(s.reg.meets_level(&subject, &LEVEL_NONE));
+    assert!(!s.reg.meets_level(&subject, &LEVEL_BANK_VERIFIED));
+
+    s.reg.record_credential(
+        &s.issuer,
+        &subject,
+        &hash(&s.env),
+        &LEVEL_BANK_VERIFIED,
+        &exp,
+        &hash(&s.env),
+    );
+    assert!(s.reg.is_verified(&subject));
+    assert!(s.reg.meets_level(&subject, &LEVEL_BANK_VERIFIED));
+    // No credential reaches a level that does not exist.
+    assert!(!s.reg.meets_level(&subject, &2));
 }

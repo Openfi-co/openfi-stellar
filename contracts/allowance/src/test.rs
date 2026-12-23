@@ -38,7 +38,7 @@ fn verified_registry(
     let reg = CredentialRegistryClient::new(env, &id);
     reg.register_issuer(&issuer);
     let cred = BytesN::random(env);
-    reg.record_credential(&issuer, owner, &cred, &(T0 + 365 * DAY));
+    reg.record_credential(&issuer, owner, &cred, &1, &(T0 + 365 * DAY), &BytesN::random(env));
     (reg, issuer, cred)
 }
 
@@ -205,7 +205,7 @@ fn revoked_credential_blocks_the_mandate() {
 
     // A newly issued credential lets the existing mandate spend again.
     s.registry
-        .record_credential(&s.issuer, &s.owner, &BytesN::random(&s.env), &(T0 + 365 * DAY));
+        .record_credential(&s.issuer, &s.owner, &BytesN::random(&s.env), &1, &(T0 + 365 * DAY), &BytesN::random(&s.env));
     assert_eq!(s.pay(&s.agent, &s.payee, USDC), Ok(()));
 }
 
@@ -213,7 +213,7 @@ fn revoked_credential_blocks_the_mandate() {
 fn expired_credential_blocks_the_mandate() {
     let s = setup();
     s.registry
-        .record_credential(&s.issuer, &s.owner, &BytesN::random(&s.env), &(T0 + DAY));
+        .record_credential(&s.issuer, &s.owner, &BytesN::random(&s.env), &1, &(T0 + DAY), &BytesN::random(&s.env));
     s.env.ledger().set_timestamp(T0 + DAY);
     assert_eq!(s.pay(&s.agent, &s.payee, USDC), Err(Error::NotVerified));
 }

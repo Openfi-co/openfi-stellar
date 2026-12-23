@@ -10,7 +10,8 @@
 //    (EdDSA, with the issuer's Stellar ed25519 key). It carries no personal
 //    data: only that the subject's bank account was verified and how the
 //    wallet was bound.
-// 3. Anchoring. sha256(jwt) is recorded with `record_credential`.
+// 3. Anchoring. sha256(jwt) is recorded with `record_credential`, with the
+//    verification level and the person's nullifier (one wallet per person).
 //
 // Identifiers are did:pkh with the CAIP-10 Stellar namespace, e.g.
 // did:pkh:stellar:testnet:G...
@@ -22,6 +23,8 @@ const NETWORK = PASSPHRASE === Networks.PUBLIC ? 'pubnet' : 'testnet';
 export const HOME_DOMAIN = process.env.OPENFI_HOME_DOMAIN ?? 'openfi.co';
 export const WEB_AUTH_DOMAIN = process.env.OPENFI_WEB_AUTH_DOMAIN ?? 'auth.openfi.co';
 export const CREDENTIAL_TYPE = 'OpenFiVerifiedAccountCredential';
+/** Matches the Registry's LEVEL_* constants. */
+export const LEVELS = { none: 0, bank_verified: 1 };
 
 export const did = (g) => `did:pkh:stellar:${NETWORK}:${g}`;
 const gFromDid = (d) => {
@@ -60,6 +63,20 @@ export function verifyChallenge(signedXdr, issuerG) {
   return { subjectG: clientAccountID, bindingHash: sha256(Buffer.from(signedXdr, 'base64')).toString('hex') };
 }
 
+// ------------------------------------------------------------ nullifier
+
+/**
+ * The value the Registry uses to allow one wallet per verified person: the
+ * same person always gets the same nullifier. It is an HMAC, because a plain
+ * hash of a bank or customer reference could be reversed by guessing. The key
+ * must stay secret and must not change, or a person could register again.
+ */
+export function nullifierFor(personRef, key) {
+  if (!personRef) throw new Error('missing person reference');
+  if (!Buffer.isBuffer(key) || key.length < 32) throw new Error('nullifier key must be at least 32 bytes');
+  return crypto.createHmac('sha256', key).update(`openfi:nullifier:v1:${personRef}`).digest();
+}
+
 // ------------------------------------------------------------ issuance
 
 /**
@@ -82,6 +99,7 @@ export function issueCredential({ issuer, subjectG, bindingHash, expiresAt, now 
       type: ['VerifiableCredential', CREDENTIAL_TYPE],
       credentialSubject: {
         id: sub,
+        level: 'bank_verified',
         bankAccountVerified: true,
         walletBinding: { method: 'SEP-10', homeDomain: HOME_DOMAIN, challengeSha256: bindingHash },
       },
@@ -115,6 +133,7 @@ export function verifyCredential(jwt, { now = Math.floor(Date.now() / 1000) } = 
   if (!ok) throw new Error('bad signature');
   if (!payload.vc?.type?.includes(CREDENTIAL_TYPE)) throw new Error('wrong credential type');
   if (payload.vc.credentialSubject?.id !== payload.sub) throw new Error('subject mismatch');
+  if (!Object.hasOwn(LEVELS, payload.vc.credentialSubject.level)) throw new Error('unknown verification level');
   if (now < payload.nbf) throw new Error('credential not yet valid');
   if (now >= payload.exp) throw new Error('credential expired');
   return { issuerG, subjectG: gFromDid(payload.sub), expiresAt: payload.exp, payload };

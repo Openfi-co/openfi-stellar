@@ -60,10 +60,16 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK3IM"
                 },
                 {
-                  "bytes": "0d2bebe6e82222e2e38df3c0ae63173772d2205d1fbe73cef08f66056003d0d8"
+                  "bytes": "49d6efae067d12af6da90c4c6d62060888df729248c8ab2fd382fac658d27c3f"
+                },
+                {
+                  "u32": 1
                 },
                 {
                   "u64": "1086400"
+                },
+                {
+                  "bytes": "f2ffd8f20ab3ffd593e142f056fe89f3738fe334b1c00542f5244d7b345769bb"
                 }
               ]
             }
@@ -91,7 +97,7 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK3IM"
                 },
                 {
-                  "bytes": "0d2bebe6e82222e2e38df3c0ae63173772d2205d1fbe73cef08f66056003d0d8"
+                  "bytes": "49d6efae067d12af6da90c4c6d62060888df729248c8ab2fd382fac658d27c3f"
                 }
               ]
             }
@@ -217,7 +223,7 @@
                       "symbol": "cred_hash"
                     },
                     "val": {
-                      "bytes": "0d2bebe6e82222e2e38df3c0ae63173772d2205d1fbe73cef08f66056003d0d8"
+                      "bytes": "49d6efae067d12af6da90c4c6d62060888df729248c8ab2fd382fac658d27c3f"
                     }
                   },
                   {
@@ -242,6 +248,22 @@
                     },
                     "val": {
                       "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "level"
+                    },
+                    "val": {
+                      "u32": 1
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "nullifier"
+                    },
+                    "val": {
+                      "bytes": "f2ffd8f20ab3ffd593e142f056fe89f3738fe334b1c00542f5244d7b345769bb"
                     }
                   },
                   {
@@ -324,10 +346,37 @@
               "key": {
                 "vec": [
                   {
+                    "symbol": "Nullifier"
+                  },
+                  {
+                    "bytes": "f2ffd8f20ab3ffd593e142f056fe89f3738fe334b1c00542f5244d7b345769bb"
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK3IM"
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 1555200
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M",
+              "key": {
+                "vec": [
+                  {
                     "symbol": "Revoked"
                   },
                   {
-                    "bytes": "0d2bebe6e82222e2e38df3c0ae63173772d2205d1fbe73cef08f66056003d0d8"
+                    "bytes": "49d6efae067d12af6da90c4c6d62060888df729248c8ab2fd382fac658d27c3f"
                   }
                 ]
               },

@@ -1,0 +1,55 @@
+{
+  "_links": {
+    "self": {
+      "href": "https://horizon-testnet.stellar.org/transactions/4b2218c9bd68f85fb16786d956549956de061b4bada391f48aae89a402319aaa"
+    },
+    "account": {
+      "href": "https://horizon-testnet.stellar.org/accounts/GDN3PEHCFRC3MSKGNABJOXIASA3HYTCN35Y52CQMAR2EYS7QS4TQPYCG"
+    },
+    "ledger": {
+      "href": "https://horizon-testnet.stellar.org/ledgers/6400905"
+    },
+    "operations": {
+      "href": "https://horizon-testnet.stellar.org/transactions/4b2218c9bd68f85fb16786d956549956de061b4bada391f48aae89a402319aaa/operations{?cursor,limit,order}",
+      "templated": true
+    },
+    "effects": {
+      "href": "https://horizon-testnet.stellar.org/transactions/4b2218c9bd68f85fb16786d956549956de061b4bada391f48aae89a402319aaa/effects{?cursor,limit,order}",
+      "templated": true
+    },
+    "precedes": {
+      "href": "https://horizon-testnet.stellar.org/transactions?order=asc&cursor=27491677639827456"
+    },
+    "succeeds": {
+      "href": "https://horizon-testnet.stellar.org/transactions?order=desc&cursor=27491677639827456"
+    },
+    "transaction": {
+      "href": "https://horizon-testnet.stellar.org/transactions/4b2218c9bd68f85fb16786d956549956de061b4bada391f48aae89a402319aaa"
+    }
+  },
+  "id": "4b2218c9bd68f85fb16786d956549956de061b4bada391f48aae89a402319aaa",
+  "paging_token": "27491677639827456",
+  "successful": true,
+  "hash": "4b2218c9bd68f85fb16786d956549956de061b4bada391f48aae89a402319aaa",
+  "ledger": 6400905,
+  "created_at": "2026-12-23T12:16:23Z",
+  "source_account": "GDN3PEHCFRC3MSKGNABJOXIASA3HYTCN35Y52CQMAR2EYS7QS4TQPYCG",
+  "source_account_sequence": "27491651869999105",
+  "fee_account": "GDN3PEHCFRC3MSKGNABJOXIASA3HYTCN35Y52CQMAR2EYS7QS4TQPYCG",
+  "fee_charged": "1235661",
+  "max_fee": "1424844",
+  "operation_count": 1,
+  "envelope_xdr": "AAAAAgAAAADbt5DiLEW2SUZoApddAJA2fExN33HdCgwEdExL8JcnBwAVvcwAYauDAAAAAQAAAAEAAAAAAAAAAAAAAABrK7vQAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABI4N0TXqda8vEtT2tNrlRIoAjKSMN4WOqSBUP024MRn8AAAARcmVjb3JkX2NyZWRlbnRpYWwAAAAAAAAGAAAAEgAAAAAAAAAA27eQ4ixFtklGaAKXXQCQNnxMTd9x3QoMBHRMS/CXJwcAAAASAAAAAAAAAABdsUFeeUTo0qJkd6gwDP5vfUqpltER9nin/H//RR7evwAAAA0AAAAgBV+XJuIjvvQOMqTK5q7JEfM88cPlxr8I06E3v13rpX4AAAADAAAAAQAAAAUAAAAAbQzvFAAAAA0AAAAgM9KJRURaBWwYnnw3RTcGrx1ElhJ9n18zcMpcKvZ0kXwAAAABAAAAAAAAAAAAAAABI4N0TXqda8vEtT2tNrlRIoAjKSMN4WOqSBUP024MRn8AAAARcmVjb3JkX2NyZWRlbnRpYWwAAAAAAAAGAAAAEgAAAAAAAAAA27eQ4ixFtklGaAKXXQCQNnxMTd9x3QoMBHRMS/CXJwcAAAASAAAAAAAAAABdsUFeeUTo0qJkd6gwDP5vfUqpltER9nin/H//RR7evwAAAA0AAAAgBV+XJuIjvvQOMqTK5q7JEfM88cPlxr8I06E3v13rpX4AAAADAAAAAQAAAAUAAAAAbQzvFAAAAA0AAAAgM9KJRURaBWwYnnw3RTcGrx1ElhJ9n18zcMpcKvZ0kXwAAAAAAAAAAQAAAAAAAAAEAAAABgAAAAEjg3RNep1ry8S1Pa02uVEigCMpIw3hY6pIFQ/TbgxGfwAAABAAAAABAAAAAgAAAA8AAAAGSXNzdWVyAAAAAAASAAAAAAAAAADbt5DiLEW2SUZoApddAJA2fExN33HdCgwEdExL8JcnBwAAAAEAAAAGAAAAASODdE16nWvLxLU9rTa5USKAIykjDeFjqkgVD9NuDEZ/AAAAEAAAAAEAAAACAAAADwAAAAdSZXZva2VkAAAAAA0AAAAgBV+XJuIjvvQOMqTK5q7JEfM88cPlxr8I06E3v13rpX4AAAABAAAABgAAAAEjg3RNep1ry8S1Pa02uVEigCMpIw3hY6pIFQ/TbgxGfwAAABQAAAABAAAABwRvwFDz+OykoK1TDCNlwsDoKZ0ExSLUAFcJYoCwuZRTAAAAAgAAAAYAAAABI4N0TXqda8vEtT2tNrlRIoAjKSMN4WOqSBUP024MRn8AAAAQAAAAAQAAAAIAAAAPAAAACkNyZWRlbnRpYWwAAAAAABIAAAAAAAAAAF2xQV55ROjSomR3qDAM/m99SqmW0RH2eKf8f/9FHt6/AAAAAQAAAAYAAAABI4N0TXqda8vEtT2tNrlRIoAjKSMN4WOqSBUP024MRn8AAAAQAAAAAQAAAAIAAAAPAAAACU51bGxpZmllcgAAAAAAAA0AAAAgM9KJRURaBWwYnnw3RTcGrx1ElhJ9n18zcMpcKvZ0kXwAAAABAAwOUAAAAAAAAAJgAAAAAAAVvWgAAAAB8JcnBwAAAEBmDmOD0+m61oP07b6L8R6/+H/YLAPzDx00Rt1E8XOFxjMaA74i0Ai5j5O9pmCVsFZ6nhCPG+nzHQKbMRanhX4O",
+  "result_xdr": "AAAAAAAS2s0AAAAAAAAAAQAAAAAAAAAYAAAAAHARw7KgnR3aF1ZRhXZRBGbO9L0bRBsfyxnMx8SAyPEGAAAAAA==",
+  "fee_meta_xdr": "AAAAAgAAAAMAYauDAAAAAAAAAADbt5DiLEW2SUZoApddAJA2fExN33HdCgwEdExL8JcnBwAAABdIdugAAGGrgwAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAEAYauJAAAAAAAAAADbt5DiLEW2SUZoApddAJA2fExN33HdCgwEdExL8JcnBwAAABdIYSo0AGGrgwAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==",
+  "memo_type": "none",
+  "signatures": [
+    "Zg5jg9PputaD9O2+i/Eev/h/2CwD8w8dNEbdRPFzhcYzGgO+ItAIuY+TvaZglbBWep4Qjxvp8x0CmzEWp4V+Dg=="
+  ],
+  "preconditions": {
+    "timebounds": {
+      "min_time": "0",
+      "max_time": "1798028240"
+    }
+  }
+}

@@ -45,7 +45,7 @@ fn setup() -> Setup {
     );
     let cred_issuer = Address::generate(&env);
     registry.register_issuer(&cred_issuer);
-    registry.record_credential(&cred_issuer, &owner, &BytesN::random(&env), &(1_000_000 + 365 * DAY));
+    registry.record_credential(&cred_issuer, &owner, &BytesN::random(&env), &1, &(1_000_000 + 365 * DAY), &BytesN::random(&env));
     let account = allowance::Client::new(
         &env,
         &env.register(allowance::WASM, (owner.clone(), registry.address.clone())),

@@ -147,6 +147,60 @@ export async function friendbot(publicKey) {
   }
 }
 
+/**
+ * Submit a call the contract will reject, so the rejection is a failed
+ * transaction on the public ledger. A failing call cannot be simulated, so the
+ * footprint comes from `passingArgs` (the same call, with arguments that
+ * succeed) plus `extraKeys`, the ledger entries only the failing call reads.
+ * `source` must be the only address the call needs authorization from.
+ */
+export const forceInvoke = (...a) => rebuildIfLate(() => forceInvokeOnce(...a));
+async function forceInvokeOnce(contractId, method, args, source, { passingArgs, extraKeys = [] }) {
+  const build = async (op) =>
+    new TransactionBuilder(await server.getAccount(source.publicKey()), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+      .addOperation(op)
+      .setTimeout(60)
+      .build();
+  const contract = new Contract(contractId);
+  const sim = await server.simulateTransaction(await build(contract.call(method, ...passingArgs)));
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`passingArgs did not pass: ${sim.error}`);
+  const good = sim.transactionData.build();
+  const { ro, rw } = keysOf(good);
+  const res = good.resources();
+  const data = new SorobanDataBuilder()
+    .setReadOnly(ro)
+    .setReadWrite(union(rw, extraKeys))
+    .setResources(res.instructions() * 2, res.diskReadBytes() * 2 + 1000, res.writeBytes() * 2 + 1000)
+    .setResourceFee(BigInt(good.resourceFee().toString()) * 3n)
+    .build();
+  const func = contract.call(method, ...args).body().invokeHostFunctionOp().hostFunction();
+  const auth = [
+    new xdr.SorobanAuthorizationEntry({
+      credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+      rootInvocation: new xdr.SorobanAuthorizedInvocation({
+        function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(func.invokeContract()),
+        subInvocations: [],
+      }),
+    }),
+  ];
+  const tx = await build(Operation.invokeHostFunction({ func, auth }));
+  const forced = TransactionBuilder.cloneFrom(tx, {
+    fee: (BigInt(BASE_FEE) + BigInt(data.resourceFee().toString())).toString(),
+    sorobanData: data,
+  }).build();
+  return send(forced, source);
+}
+
+/** Ledger key of a contract's persistent storage entry. */
+export const persistentKey = (contractId, key) =>
+  xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Address(contractId).toScAddress(),
+      key,
+      durability: xdr.ContractDataDurability.persistent(),
+    }),
+  );
+
 /** Read-only call via simulation. */
 export async function read(contractId, method, args, source) {
   const account = await server.getAccount(source.publicKey());
@@ -270,6 +324,7 @@ const ALLOWANCE_ERRORS = {
 export const REGISTRY_ERRORS = {
   1: 'IssuerNotRegistered', 2: 'IssuerAlreadyRegistered', 3: 'InvalidExpiry', 4: 'UnknownCredential',
   5: 'CredentialMismatch', 6: 'AlreadyRevoked', 7: 'HashRevoked', 8: 'NotAuthorized',
+  9: 'InvalidLevel', 10: 'DuplicateIdentity',
 };
 
 /** The contract error recorded in a failed transaction, e.g. "Error(Contract, #5) CapExceeded". */

@@ -1,7 +1,8 @@
 // Credential Registry, end to end on testnet:
 //
 //   bind wallet (SEP-10) -> issue VC-JWT -> anchor its hash on-chain ->
-//   mandate spends -> credential revoked -> the same mandate is refused.
+//   mandate spends -> credential revoked -> the same mandate is refused ->
+//   the same person cannot register a second wallet.
 //
 //   node registry-demo.js
 //
@@ -9,18 +10,22 @@
 // token is native XLM through its Stellar Asset Contract, so the run needs
 // nothing from .env. Keys are saved to .registry-run.json (gitignored);
 // public results go to evidence/<date>/.
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { Asset, Keypair, xdr } from '@stellar/stellar-sdk';
+import { Asset, Keypair, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import {
   PASSPHRASE, REGISTRY_ERRORS, addr, agentTransfer, bytes, contractError, contractUrl, deploy,
-  friendbot, i128, invoke, read, txUrl, u64, units, uploadWasm,
+  forceInvoke, friendbot, i128, invoke, persistentKey, read, txUrl, u64, units, uploadWasm,
 } from './lib.js';
-import { buildChallenge, issueCredential, signChallenge, verifyChallenge, verifyCredential } from './credential.js';
+import {
+  LEVELS, buildChallenge, issueCredential, nullifierFor, signChallenge, verifyChallenge, verifyCredential,
+} from './credential.js';
 
 const ROOT = new URL('../', import.meta.url);
 const wasm = (name) => readFileSync(new URL(`target/wasm32v1-none/release/${name}.wasm`, ROOT));
 const DAY = 86_400;
 const now = () => Math.floor(Date.now() / 1000);
+const u32 = (n) => nativeToScVal(n, { type: 'u32' });
 
 const rows = [];
 const txs = [];
@@ -86,10 +91,16 @@ step('3. Issue a W3C Verifiable Credential (VC-JWT) and anchor its hash');
 const expiresAt = now() + 365 * DAY;
 const vc = issueCredential({ issuer, subjectG: binding.subjectG, bindingHash: binding.bindingHash, expiresAt });
 verifyCredential(vc.jwt);
+// Stands in for the stable customer reference that bank verification returns.
+const nullifier = nullifierFor(`demo-person-${randomBytes(8).toString('hex')}`, randomBytes(32));
+/** Arguments of `record_credential` for a bank-verified wallet. */
+const credentialArgs = (wallet, credHash, person) => [
+  addr(issuer.publicKey()), addr(wallet), bytes(credHash), u32(LEVELS.bank_verified), u64(expiresAt), bytes(person),
+];
 console.log(`  credential ${vc.payload.jti}, sha256 ${vc.credHash.toString('hex')}`);
 await record(
   'record_credential',
-  await invoke(REGISTRY, 'record_credential', [addr(issuer.publicKey()), addr(owner.publicKey()), bytes(vc.credHash), u64(expiresAt)], issuer),
+  await invoke(REGISTRY, 'record_credential', credentialArgs(owner.publicKey(), vc.credHash, nullifier), issuer),
 );
 const onchain = await read(REGISTRY, 'get_credential', [addr(owner.publicKey())], admin);
 if (Buffer.from(onchain.cred_hash).compare(vc.credHash) !== 0) throw new Error('anchored hash does not match the credential');
@@ -128,7 +139,22 @@ console.log(`  remaining today: ${Number(await read(ACCOUNT, 'remaining', [u64(m
 step('7. Agent tries 5 XLM again, same mandate and key');
 await record('agent transfer, credential revoked', await pay(5));
 
-step('8. Other paths, checked in simulation');
+// ---- 8. One wallet per person
+step('8. The same person tries to register a second wallet');
+const second = Keypair.random();
+const secondBinding = verifyChallenge(signChallenge(buildChallenge(issuer, second.publicKey()), second), issuer.publicKey());
+const vc2 = issueCredential({ issuer, subjectG: secondBinding.subjectG, bindingHash: secondBinding.bindingHash, expiresAt });
+await record(
+  'record_credential, second wallet, same person',
+  await forceInvoke(REGISTRY, 'record_credential', credentialArgs(second.publicKey(), vc2.credHash, nullifier), issuer, {
+    passingArgs: credentialArgs(second.publicKey(), vc2.credHash, randomBytes(32)),
+    extraKeys: [persistentKey(REGISTRY, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Nullifier'), bytes(nullifier)]))],
+  }),
+  REGISTRY_ERRORS,
+);
+console.log(`  is_verified(second wallet) = ${await read(REGISTRY, 'is_verified', [addr(second.publicKey())], admin)}`);
+
+step('9. Other paths, checked in simulation');
 const newMandate = await simulatedError(() =>
   read(ACCOUNT, 'create_mandate', [
     bytes(Keypair.random().rawPublicKey()), addr(XLM), i128(units(20)), u64(DAY), u64(now() + DAY),
@@ -137,7 +163,7 @@ const newMandate = await simulatedError(() =>
 );
 console.log(`  owner creates a new mandate: ${newMandate} NotVerified`);
 const reuse = await simulatedError(() =>
-  read(REGISTRY, 'record_credential', [addr(issuer.publicKey()), addr(owner.publicKey()), bytes(vc.credHash), u64(expiresAt)], issuer),
+  read(REGISTRY, 'record_credential', credentialArgs(owner.publicKey(), vc.credHash, nullifier), issuer),
 );
 console.log(`  issuer re-anchors the revoked hash: ${reuse} ${REGISTRY_ERRORS[/#(\d+)/.exec(reuse)?.[1]] ?? ''}`);
 
@@ -156,9 +182,10 @@ writeFileSync(
     allowance_account: ACCOUNT,
     token: XLM,
     accounts: Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v.publicKey()])),
+    second_wallet: second.publicKey(),
     agent_session_key: agent.publicKey(),
     mandate_id: Number(mandateId),
-    credential: { jti: vc.payload.jti, sha256: vc.credHash.toString('hex'), expires_at: expiresAt, vc_jwt: vc.jwt },
+    credential: { jti: vc.payload.jti, sha256: vc.credHash.toString('hex'), level: 'bank_verified', nullifier: nullifier.toString('hex'), expires_at: expiresAt, vc_jwt: vc.jwt },
     steps: rows,
     simulated: { create_mandate_after_revoke: newMandate, reanchor_revoked_hash: reuse },
   }, null, 2) + '\n',

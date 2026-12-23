@@ -41,10 +41,16 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM"
                 },
                 {
-                  "bytes": "5424b6c2bb42edd5fdb1ae50f6ac18b4efcb48d11ccc631d1fa81c745d4382d8"
+                  "bytes": "ad3aff2bb480df57090e2e7dd7b5bf62e66fb220e749a4a9323c34c21c1fc118"
+                },
+                {
+                  "u32": 1
                 },
                 {
                   "u64": "32536000"
+                },
+                {
+                  "bytes": "448902e0aa4becba190effd670aaddfdd2877755a904e3dd15758017ef66eb39"
                 }
               ]
             }
@@ -289,7 +295,7 @@
                       "symbol": "cred_hash"
                     },
                     "val": {
-                      "bytes": "5424b6c2bb42edd5fdb1ae50f6ac18b4efcb48d11ccc631d1fa81c745d4382d8"
+                      "bytes": "ad3aff2bb480df57090e2e7dd7b5bf62e66fb220e749a4a9323c34c21c1fc118"
                     }
                   },
                   {
@@ -318,6 +324,22 @@
                   },
                   {
                     "key": {
+                      "symbol": "level"
+                    },
+                    "val": {
+                      "u32": 1
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "nullifier"
+                    },
+                    "val": {
+                      "bytes": "448902e0aa4becba190effd670aaddfdd2877755a904e3dd15758017ef66eb39"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "revoked"
                     },
                     "val": {
@@ -325,6 +347,33 @@
                     }
                   }
                 ]
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 1555200
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "Nullifier"
+                  },
+                  {
+                    "bytes": "448902e0aa4becba190effd670aaddfdd2877755a904e3dd15758017ef66eb39"
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM"
               }
             }
           },

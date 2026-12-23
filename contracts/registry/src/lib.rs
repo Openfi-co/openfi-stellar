@@ -16,6 +16,12 @@
 //! invalidates everything it issued at once.
 //!
 //! A revoked credential hash can never be recorded again.
+//!
+//! One wallet per person: every credential carries a `nullifier`, the same
+//! value for the same verified person. The first wallet recorded with a
+//! nullifier keeps it, also after its credential is revoked or expires, so a
+//! revoked person cannot return with a new wallet. Issuers must derive it with
+//! a secret key (HMAC); a plain hash of bank details could be guessed.
 #![no_std]
 
 use soroban_sdk::{
@@ -36,7 +42,13 @@ pub enum Error {
     AlreadyRevoked = 6,
     HashRevoked = 7,
     NotAuthorized = 8,
+    InvalidLevel = 9,
+    DuplicateIdentity = 10,
 }
+
+/// Verification levels, in increasing order of assurance.
+pub const LEVEL_NONE: u32 = 0;
+pub const LEVEL_BANK_VERIFIED: u32 = 1;
 
 // ----------------------------------------------------------------- storage
 
@@ -48,6 +60,9 @@ pub struct Credential {
     /// SHA-256 of the issued VC-JWT.
     pub cred_hash: BytesN<32>,
     pub issuer: Address,
+    pub level: u32,
+    /// Keyed pseudonym of the verified person. Not personal data by itself.
+    pub nullifier: BytesN<32>,
     pub issued_at: u64,
     pub expires_at: u64,
     pub revoked: bool,
@@ -61,6 +76,8 @@ enum DataKey {
     Credential(Address),
     /// Hashes that were revoked; never accepted again.
     Revoked(BytesN<32>),
+    /// Nullifier -> the one wallet it belongs to.
+    Nullifier(BytesN<32>),
 }
 
 // ------------------------------------------------------------------ events
@@ -83,6 +100,7 @@ pub struct CredentialRecorded {
     pub subject: Address,
     pub issuer: Address,
     pub cred_hash: BytesN<32>,
+    pub level: u32,
     pub expires_at: u64,
 }
 
@@ -141,6 +159,21 @@ fn load_credential(env: &Env, subject: &Address) -> Option<Credential> {
     c
 }
 
+fn meets_level(env: &Env, subject: &Address, min_level: u32) -> bool {
+    if min_level == LEVEL_NONE {
+        return true;
+    }
+    match load_credential(env, subject) {
+        Some(c) => {
+            !c.revoked
+                && env.ledger().timestamp() < c.expires_at
+                && c.level >= min_level
+                && issuer_registered(env, &c.issuer)
+        }
+        None => false,
+    }
+}
+
 // --------------------------------------------------------------- contract
 
 #[contract]
@@ -193,16 +226,22 @@ impl CredentialRegistry {
 
     /// Anchor a credential issued off-chain to `subject`, after the subject
     /// proved control of the wallet. Replaces the subject's current one.
+    /// Fails with `DuplicateIdentity` if `nullifier` belongs to another wallet.
     pub fn record_credential(
         env: Env,
         issuer: Address,
         subject: Address,
         cred_hash: BytesN<32>,
+        level: u32,
         expires_at: u64,
+        nullifier: BytesN<32>,
     ) -> Result<(), Error> {
         issuer.require_auth();
         if !issuer_registered(&env, &issuer) {
             return Err(Error::IssuerNotRegistered);
+        }
+        if level > LEVEL_BANK_VERIFIED {
+            return Err(Error::InvalidLevel);
         }
         let now = env.ledger().timestamp();
         if expires_at <= now {
@@ -215,10 +254,19 @@ impl CredentialRegistry {
         {
             return Err(Error::HashRevoked);
         }
+        let nkey = DataKey::Nullifier(nullifier.clone());
+        let holder: Option<Address> = env.storage().persistent().get(&nkey);
+        if holder.is_some_and(|h| h != subject) {
+            return Err(Error::DuplicateIdentity);
+        }
+        env.storage().persistent().set(&nkey, &subject);
+        bump_persistent(&env, &nkey);
         let key = DataKey::Credential(subject.clone());
         let c = Credential {
             cred_hash: cred_hash.clone(),
             issuer: issuer.clone(),
+            level,
+            nullifier,
             issued_at: now,
             expires_at,
             revoked: false,
@@ -230,6 +278,7 @@ impl CredentialRegistry {
             subject,
             issuer,
             cred_hash,
+            level,
             expires_at,
         }
         .publish(&env);
@@ -275,17 +324,23 @@ impl CredentialRegistry {
 
     // ---- reads
 
-    /// True only if the subject's current credential is unrevoked,
-    /// unexpired, and its issuer is still registered.
+    /// True only if the subject's current credential is bank-verified,
+    /// unrevoked, unexpired, and its issuer is still registered.
     pub fn is_verified(env: Env, subject: Address) -> bool {
-        match load_credential(&env, &subject) {
-            Some(c) => {
-                !c.revoked
-                    && env.ledger().timestamp() < c.expires_at
-                    && issuer_registered(&env, &c.issuer)
-            }
-            None => false,
-        }
+        meets_level(&env, &subject, LEVEL_BANK_VERIFIED)
+    }
+
+    /// Like `is_verified`, for a chosen level. `LEVEL_NONE` asks for nothing
+    /// and is always met.
+    pub fn meets_level(env: Env, subject: Address, min_level: u32) -> bool {
+        meets_level(&env, &subject, min_level)
+    }
+
+    /// The wallet a nullifier belongs to, if any.
+    pub fn nullifier_owner(env: Env, nullifier: BytesN<32>) -> Option<Address> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Nullifier(nullifier))
     }
 
     pub fn get_credential(env: Env, subject: Address) -> Option<Credential> {
